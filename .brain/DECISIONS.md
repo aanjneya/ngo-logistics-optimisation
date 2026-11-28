@@ -33,3 +33,12 @@
 - **Context**: Team size is 2 (`aanjneya`, `slava`) and personal branches add unnecessary merge overhead.
 - **Decision**: Both teammates work directly on `main` (`git pull --rebase origin main` before pushing). `setup.sh`, `brain-push.sh`, `AGENTS.md`, `SKILL.md`, and `.brain/` updated for `aanjneya` and `slava`.
 - **Trade-offs**: Relies on `.brain/TASKS.md` path ownership + `git pull --rebase` before pushing to avoid stepping on each other on `main`.
+
+### [17:14] Quantitative & Domain Rigor Upgrade (by aanjneya — GOAL UPDATE PENDING)
+- **Context**: Deep domain & OR review identified 4 key gaps in a naive deterministic global prototype: "acting in vain" false-alarm risk, oil pass-through inaccuracy, WFP incumbent overlap (DOTS/Optimus/HungerMap LIVE), and earmarking/timeline/geographic dilution.
+- **Decision (Adopted into Architecture)**:
+  1. **Two-Stage Stochastic LP + Cost-Loss Trigger ($p^*$)**: Deterministic-equivalent LP (`scipy.optimize.linprog`) balancing Stage 1 pre-positioning vs. Stage 2 shock surge/deprivation and false-alarm holding cost ($h_j$); holds cash when $p_j < p^*$.
+  2. **EIA/FRED Brent (`DCOILBRENTEU`) + HDX FX**: Replaces Polymarket oil with real spot oil + FX feeding distance-scaled freight ($t_{ij}$) and bounded $\approx 0.25$ elasticity (1–2 mo lag) commodity pass-through.
+  3. **Auditable ROI + Tier-2 NGO Positioning**: Grounded in pre-filtered real WFP HDX market CSVs + BCG/PwC/FAO/WFP benchmarks; explicitly positioned as open-data anticipatory logistics for **Tier-2 & regional NGOs** (below WFP's Palantir DOTS/Optimus).
+  4. **Earmarking Opportunity Cost + Timeline Split + Deep Single Corridor**: Run LP twice (`Earmarked` vs. `Flexible`) to quantify Donor Waiver impact; separate Slow-Onset Drought (2–4 mo) vs. Sudden-Onset Shock (1–6 wk); anchor real engine on **1 deep regional corridor** (East Africa / Kenya recommended) with multi-region & UN Clusters as schema-level toggles.
+- **Trade-offs**: Pre-filter WFP HDX 2026 CSV (42.7 MB) once into a lightweight corridor JSON/CSV snapshot so runtime stays <200ms and `MOCK_MODE=true` is rock-solid.

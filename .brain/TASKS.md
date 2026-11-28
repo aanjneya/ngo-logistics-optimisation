@@ -6,10 +6,13 @@
 
 ## Now (Active Sprint)
 
-- [ ] Drop START Hack Munich challenge briefs & rubric into `challenge/`
-- [ ] Fill in `.brain/GOAL.md` (Core Goal, Must-Have Scope, Non-Goals)
-- [ ] Define initial endpoints & types in `API_CONTRACT.ts` + mock payloads
+- [x] `@aanjneya` Drop IMC Charity Challenge briefs, minutes & rubric into `challenge/`
+- [x] `@aanjneya` Lock final project direction & approve `.brain/GOAL.md` (`.brain/GOAL.md`, `.brain/DECISIONS.md`)
+- [x] `@aanjneya` Write `.brain/ARCHITECTURE.md` & `API_CONTRACT.ts` + domain types
+- [ ] Build FastAPI backend (`backend/`) — Stochastic LP solver, FRED/Open-Meteo/HDX signals, tickets, waiver brief
+- [ ] Build Next.js Command Center (`frontend/`) — Corridor map, Shock/$h_j$/$p^*$ sliders, Auditable ROI HUD, WhatsApp ticket drawer
 - [ ] Fill in `.brain/DESIGN_SYSTEM.md` and `.brain/DEMO_SCRIPT.md`
+- [ ] Ship Walking Skeleton to live cloud URL (Hour 1.5 target)
 
 ## Next
 
