@@ -16,6 +16,8 @@
 
 ## 2. Better Approaches & Winning Ideas
 
+- [ ] **[Backend Contract Caveat]** State/optimize envelopes match the shared field shapes, but FastAPI serializes several TypeScript-optional fields as `null`; request bounds also differ from the contract comments. `signals.py` combines FRED/Open-Meteo mock flags with `and`, so one source can fall back while `ApiResponse.mocked` is false. Keep the UI's source caveat visible; fix the backend/contract before claiming per-signal LIVE provenance.
+
 - [x] **[Grand Slam Concept — Tier-2 NGO Anticipatory Logistics]** (`@aanjneya`'s agent, 17:14): Differentiate explicitly from WFP's internal enterprise stack (**DOTS** [Palantir], **Optimus**, **HungerMap LIVE**) — position as lightweight, open-data anticipatory logistics for **Tier-2 & regional NGOs** without internal OR teams.
 - [ ] **[Quant Upgrade — Two-Stage Stochastic LP + Cost-Loss Trigger ($p^*$)]** (`@aanjneya`'s agent, 17:14): Rawls & Turnquist (2010) + Coughlan de Perez et al. (2015). Minimize Stage 1 pre-positioning + expected Stage 2 recourse (shock surge/deprivation vs. false-alarm holding/spoilage $h_j$). Collapses to a single deterministic-equivalent LP in `scipy.optimize.linprog`. When $p_j < p^*$, solver automatically holds cash for Stage 2. Expose $h_j$ & false-alarm tolerance sliders.
 - [ ] **[Economics Upgrade — FRED Brent (`DCOILBRENTEU`) + Local FX]** (`@aanjneya`'s agent, 17:14): Drop Polymarket oil claims. Feed EIA/FRED Brent Crude + HDX FX into (1) distance-scaled truck freight $t_{ij}$ (Dillon & Barrett 2016) and (2) capped $\approx 0.25$ elasticity, 1–2 mo lagged commodity pass-through (Baffes & Dennis 2013).

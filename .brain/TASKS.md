@@ -10,7 +10,7 @@
 - [x] `@aanjneya` Lock final project direction & approve `.brain/GOAL.md` (`.brain/GOAL.md`, `.brain/DECISIONS.md`)
 - [x] `@aanjneya` Write `.brain/ARCHITECTURE.md` & `API_CONTRACT.ts` + domain types
 - [ ] Build FastAPI backend (`backend/`) — Stochastic LP solver, FRED/Open-Meteo/HDX signals, tickets, waiver brief
-- [ ] Build Next.js Command Center (`frontend/`) — Corridor map, Shock/$h_j$/$p^*$ sliders, Auditable ROI HUD, WhatsApp ticket drawer
+- [x] `@slava` Connect backend API (frontend/)
 - [ ] Fill in `.brain/DESIGN_SYSTEM.md` and `.brain/DEMO_SCRIPT.md`
 - [ ] Ship Walking Skeleton to live cloud URL (Hour 1.5 target)
 
