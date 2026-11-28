@@ -1,21 +1,12 @@
-# Design System
-
-> Shared visual rules so both teammates' agents produce one cohesive UI.
-> Fill this in once we pick our frontend stack and aesthetic.
-
-- **UI Library / Styling**: _TBD (e.g., Tailwind CSS + shadcn/ui)_
-- **Theme**: _TBD (Dark / Light)_
-- **Colors**:
-  - Background: _TBD_
-  - Surface / Card: _TBD_
-  - Primary Accent: _TBD_
-  - Text Primary / Muted: _TBD_
-- **Typography**: _TBD_
-- **Layout & Spacing**: _TBD (e.g., rounded-xl cards, generous whitespace, high-contrast demo callouts)_
 # AegisAid Design System
 
-- **Canvas:** near-black navy `#080D18`; panels `#111A29`; dividers `#263449`.
-- **Primary text:** soft white `#F4F7FB`; secondary text `#A8B4C7`.
-- **Risk signals:** teal `#2DD4BF` (lower), amber `#FBBF24` (elevated), coral `#FB7185` (high); always pair colour with labels or values.
-- **Typography:** Geist Sans for interface text, Geist Mono for numeric readouts and provenance.
-- **Presentation scale:** large values and high contrast for a 1920×1080 room display; controls remain usable at 1366×768.
+- **Canvas / surfaces:** `#101617` canvas, `#171F20` panels, `#202A2B` raised surface.
+- **Borders:** `#344142`, 1px. No shadows, gradients, or rounded card system.
+- **Text:** `#F2F6F4` primary, `#A8B4B1` secondary.
+- **Accent:** teal `#55D6C2` for selection, actions, controls, and primary emphasis.
+- **Risk colors:** teal `#55D6C2` below 40%, amber `#E3AD55` from 40–65%, red `#E7766E` above 65%. Always show a numeric probability or text label too.
+- **Typography:** locally bundled Inter; tabular numerals. Four sizes: 14px, 16px, 20px, 32px. Body minimum 14px.
+- **Spacing:** 8px base grid. Desktop workspace columns: 280px controls, flexible map, 360px results. Header is 56px.
+- **Motion:** 180–220ms for map and chart changes; honor reduced-motion preferences.
+- **Map:** bundled Natural Earth country outlines from `world-atlas`, contract coordinates for district/hub markers, and a visible “Routes schematic” note.
+- **Provenance:** static corridor assumptions are labeled illustrative. Do not imply the fixtures or static values came from WFP, FRED, or Open-Meteo.

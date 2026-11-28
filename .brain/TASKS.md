@@ -11,8 +11,8 @@
 - [x] `@aanjneya` Write `.brain/ARCHITECTURE.md` & `API_CONTRACT.ts` + domain types
 - [ ] Build FastAPI backend (`backend/`) — Stochastic LP solver, FRED/Open-Meteo/HDX signals, tickets, waiver brief
 - [x] `@slava` Connect backend API (frontend/)
-- [~] `@slava` Command Center UI redesign (frontend/)
-- [ ] Fill in `.brain/DESIGN_SYSTEM.md` and `.brain/DEMO_SCRIPT.md`
+- [x] `@slava` Command Center UI redesign (frontend/)
+- [ ] Write `.brain/DEMO_SCRIPT.md` (Part C)
 - [ ] Ship Walking Skeleton to live cloud URL (Hour 1.5 target)
 
 ## Next
