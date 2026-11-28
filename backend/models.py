@@ -141,7 +141,7 @@ class DistrictDecision(BaseModel):
     districtName: str
     hazardProb: float
     pStar: float
-    action: Literal["pre_position_grain", "hold_stage2_cash"]
+    action: Literal["pre_position_grain", "hold_stage2_cash", "blocked_no_usable_stock"]
     prePositionedKg: float
     stage2CashReserveUsd: float
     expectedUnmetKg: float
@@ -170,6 +170,8 @@ class OptimizeResponse(BaseModel):
     relaxedRoutes: list[DispatchRoute]
     decisions: list[DistrictDecision]
     metrics: SolverMetrics
+    relaxedDecisions: list[DistrictDecision]
+    relaxedMetrics: SolverMetrics
     provenance: DataProvenance
 
 

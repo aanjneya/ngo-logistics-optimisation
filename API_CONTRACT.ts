@@ -140,7 +140,8 @@ export interface DistrictDecision {
   districtName: string;
   hazardProb: number;
   pStar: number;
-  action: 'pre_position_grain' | 'hold_stage2_cash';
+  /** `pre_position_grain` means quantity > 1 kg; otherwise the decision is hold cash below p* or blocked stock above p*. */
+  action: 'pre_position_grain' | 'hold_stage2_cash' | 'blocked_no_usable_stock';
   prePositionedKg: number;
   stage2CashReserveUsd: number;
   expectedUnmetKg: number;
@@ -167,6 +168,8 @@ export interface OptimizeResponse {
   relaxedRoutes: DispatchRoute[];    // Unconstrained (earmarking lifted)
   decisions: DistrictDecision[];
   metrics: SolverMetrics;
+  relaxedDecisions: DistrictDecision[];
+  relaxedMetrics: SolverMetrics;    // Metrics for relaxedRoutes/relaxedDecisions; opportunity-cost fields compare both runs.
   provenance: DataProvenance;
 }
 

@@ -209,7 +209,12 @@ def _solve_stochastic_lp(
         expected_stage2 += stage2_cash
         reactive_baseline += p_j * demands[j] * float(surge_unit_cost[j])
 
-        action = "pre_position_grain" if pre_pos_kg > 1.0 else "hold_stage2_cash"
+        if pre_pos_kg > 1.0:
+            action = "pre_position_grain"
+        elif p_j <= p_stars[j]:
+            action = "hold_stage2_cash"
+        else:
+            action = "blocked_no_usable_stock"
         decisions.append(
             DistrictDecision(
                 districtId=d.id,
@@ -253,35 +258,34 @@ def run_dual_optimization(
     # Run B: Relaxed (donor earmarking lifted across corridor)
     relaxed = _solve_stochastic_lp(districts, warehouses, req, enforce_earmarking=False)
 
-    net_savings = max(0.0, constrained.reactive_baseline_cost_usd - constrained.total_stochastic_cost_usd)
-    if constrained.stage1_spend_usd > 0:
-        # Savings-to-investment ratio (returns gross value per $1 committed to Stage 1 pre-positioning)
-        sir = round(1.0 + (net_savings / constrained.stage1_spend_usd), 2)
-    else:
-        sir = 1.0
-
-    extra_children_fed = int(round(net_savings / cost_per_child_month))
-
     # Earmarking Opportunity Cost = delta between Constrained (A) and Relaxed (B)
     earmark_opp_usd = round(max(0.0, constrained.total_stochastic_cost_usd - relaxed.total_stochastic_cost_usd), 2)
     earmark_opp_children = int(round(earmark_opp_usd / cost_per_child_month))
 
-    metrics = SolverMetrics(
-        stage1SpendUsd=constrained.stage1_spend_usd,
-        expectedStage2RecourseUsd=constrained.expected_stage2_recourse_usd,
-        totalStochasticCostUsd=constrained.total_stochastic_cost_usd,
-        reactiveBaselineCostUsd=constrained.reactive_baseline_cost_usd,
-        savingsToInvestmentRatio=sir,
-        extraChildrenFed=extra_children_fed,
-        earmarkingOpportunityCostChildren=earmark_opp_children,
-        earmarkingOpportunityCostUsd=earmark_opp_usd,
-        benchmarks=Benchmarks(),
-    )
+    def metrics_for(run: _SingleRunResult) -> SolverMetrics:
+        net_savings = max(0.0, run.reactive_baseline_cost_usd - run.total_stochastic_cost_usd)
+        sir = 1.0 + net_savings / run.stage1_spend_usd if run.stage1_spend_usd > 0 else 1.0
+        return SolverMetrics(
+            stage1SpendUsd=run.stage1_spend_usd,
+            expectedStage2RecourseUsd=run.expected_stage2_recourse_usd,
+            totalStochasticCostUsd=run.total_stochastic_cost_usd,
+            reactiveBaselineCostUsd=run.reactive_baseline_cost_usd,
+            savingsToInvestmentRatio=round(sir, 2),
+            extraChildrenFed=int(round(net_savings / cost_per_child_month)),
+            earmarkingOpportunityCostChildren=earmark_opp_children,
+            earmarkingOpportunityCostUsd=earmark_opp_usd,
+            benchmarks=Benchmarks(),
+        )
+
+    metrics = metrics_for(constrained)
+    relaxed_metrics = metrics_for(relaxed)
 
     return OptimizeResponse(
         routes=constrained.routes,
         relaxedRoutes=relaxed.routes,
         decisions=constrained.decisions,
+        relaxedDecisions=relaxed.decisions,
         metrics=metrics,
+        relaxedMetrics=relaxed_metrics,
         provenance=provenance,
     )

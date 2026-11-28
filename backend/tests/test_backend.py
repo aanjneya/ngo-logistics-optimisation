@@ -110,6 +110,44 @@ def test_stochastic_lp_invariants_and_earmarking_opportunity_cost() -> None:
     assert cons["metrics"]["stage1SpendUsd"] < metrics["stage1SpendUsd"]
 
 
+def test_relaxed_run_decisions_metrics_and_three_district_states() -> None:
+    request = {
+        "corridor": "east_africa_kenya",
+        "cluster": "food",
+        "timeline": "slow_drought_2_4m",
+        "shockDeltaPct": 15,
+        "holdingCostMultiplier": 1,
+        "falseAlarmTolerance": 0.5,
+        "oilShockPct": 10,
+        "mock": True,
+    }
+
+    def optimize(payload: dict) -> dict:
+        response = client.post("/api/optimize", json=payload)
+        assert response.status_code == 200
+        return response.json()["data"]
+
+    base = optimize(request)
+    constrained = {item["districtName"].split(" (")[0]: item for item in base["decisions"]}
+    relaxed = {item["districtName"].split(" (")[0]: item for item in base["relaxedDecisions"]}
+    assert constrained["Garissa"]["prePositionedKg"] <= 1
+    assert constrained["Garissa"]["hazardProb"] > constrained["Garissa"]["pStar"]
+    assert constrained["Garissa"]["action"] == "blocked_no_usable_stock"
+    assert relaxed["Garissa"]["prePositionedKg"] > 1
+    assert relaxed["Garissa"]["action"] == "pre_position_grain"
+    assert base["metrics"]["totalStochasticCostUsd"] != base["relaxedMetrics"]["totalStochasticCostUsd"]
+    assert base["relaxedMetrics"]["extraChildrenFed"] >= base["metrics"]["extraChildrenFed"]
+
+    low_storage = optimize({**request, "holdingCostMultiplier": 0.5})
+    standard_storage = optimize({**request, "holdingCostMultiplier": 1})
+    low_kilifi = next(item for item in low_storage["relaxedDecisions"] if item["districtId"] == "ke_kilifi")
+    standard_kilifi = next(item for item in standard_storage["relaxedDecisions"] if item["districtId"] == "ke_kilifi")
+    assert low_kilifi["action"] == "pre_position_grain"
+    assert low_kilifi["prePositionedKg"] > 1
+    assert standard_kilifi["action"] == "hold_stage2_cash"
+    assert standard_kilifi["prePositionedKg"] <= 1
+
+
 def test_ticket_whatsapp_parse_and_fulfill() -> None:
     ticket_store.reset()
     r = client.post(

@@ -58,7 +58,9 @@ function riskColor(probability: number): string {
 }
 
 function actionLabel(action?: DistrictDecision['action']): string {
-  return action === 'pre_position_grain' ? 'Buy now' : 'Hold cash';
+  if (action === 'pre_position_grain') return 'Buy now';
+  if (action === 'blocked_no_usable_stock') return 'Blocked: no usable stock';
+  return 'Hold cash';
 }
 
 function childRadius(count: number, maximum: number): number {
