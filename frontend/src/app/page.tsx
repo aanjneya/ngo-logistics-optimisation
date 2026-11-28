@@ -27,6 +27,7 @@ export default function Home() {
   const [planSource, setPlanSource] = useState<ApiSource>('offline-fallback');
   const [stateError, setStateError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focusedDistrictId, setFocusedDistrictId] = useState<string | null>(null);
   const [routeView, setRouteView] = useState<'flexible' | 'earmarked'>('earmarked');
   const [runtimeMock, setRuntimeMock] = useState(false);
   const [calculating, setCalculating] = useState(false);
@@ -38,7 +39,8 @@ export default function Home() {
   const sequence = useRef(0);
   const source: ApiSource = stateSource === 'offline-fallback' || planSource === 'offline-fallback'
     ? 'offline-fallback' : stateSource === 'backend-mock' || planSource === 'backend-mock' ? 'backend-mock' : 'live';
-  const visibleRoutes = routeView === 'earmarked' ? plan?.routes ?? [] : plan?.relaxedRoutes ?? [];
+  const activeRoutes = routeView === 'earmarked' ? plan?.routes ?? [] : plan?.relaxedRoutes ?? [];
+  const visibleRoutes = focusedDistrictId ? activeRoutes.filter((route) => route.toDistrictId === focusedDistrictId) : activeRoutes;
   const activeDecisions = routeView === 'earmarked' ? plan?.decisions ?? [] : plan?.relaxedDecisions ?? [];
   const activeMetrics = routeView === 'earmarked' ? plan?.metrics : plan?.relaxedMetrics;
 
@@ -78,13 +80,11 @@ export default function Home() {
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [state, controls, runtimeMock]);
 
-  const reset = useCallback(() => { setCalculating(true); setControls(START); setRouteView('earmarked'); setSelectedId(null); setStateError(''); }, []);
+  const reset = useCallback(() => { setCalculating(true); setControls(START); setRouteView('earmarked'); setSelectedId(null); setFocusedDistrictId(null); setStateError(''); }, []);
   const change = (key: keyof typeof START, value: number) => { setCalculating(true); setControls((current) => ({ ...current, [key]: value })); };
   const districts = state?.districts ?? [];
-  const selected = districts.find((district) => district.id === selectedId);
-  const selectedDecision = activeDecisions.find((decision) => decision.districtId === selectedId);
-  const totalKg = visibleRoutes.reduce((sum, route) => sum + route.quantityKg, 0);
-  const districtCount = new Set(visibleRoutes.map((route) => route.toDistrictId)).size;
+  const totalKg = activeRoutes.reduce((sum, route) => sum + route.quantityKg, 0);
+  const districtCount = new Set(activeRoutes.map((route) => route.toDistrictId)).size;
   const chartData = useMemo(() => activeMetrics ? [
     { name: 'Pre-positioned', cost: activeMetrics.totalStochasticCostUsd },
     { name: 'Reactive', cost: activeMetrics.reactiveBaselineCostUsd },
@@ -132,9 +132,8 @@ export default function Home() {
         <section className="map-panel panel" aria-label="Risk and logistics map">
           <div className="map-header"><div><div className="eyebrow">East Africa · offline map</div><div className="map-caption">District risk and planned food movement</div></div><span className="schematic-label">Routes schematic</span></div>
           {!state ? <div className="map-state" role="status">Loading corridor data…</div> : districts.length === 0 ? <div className="map-state">No districts are available for this corridor.</div> : (
-            <OfflineCorridorMap districts={districts} warehouses={state.warehouses} routes={visibleRoutes} decisions={activeDecisions} selectedDistrictId={selectedId} onSelectDistrict={setSelectedId} />
+            <OfflineCorridorMap districts={districts} warehouses={state.warehouses} routes={visibleRoutes} decisions={activeDecisions} selectedDistrictId={selectedId} focusedDistrictId={focusedDistrictId} onSelectDistrict={(id) => { setSelectedId(id); setFocusedDistrictId(null); }} onFocusRoutes={setFocusedDistrictId} />
           )}
-          {selected && <div className="district-detail"><div><span className="eyebrow">Selected district</span><strong>{selected.name}</strong></div><div className="district-action">{actionLabel(selectedDecision?.action)}</div><p>{selectedDecision ? `${Math.round(selectedDecision.hazardProb * 100)}% estimated risk against a ${Math.round(selectedDecision.pStar * 100)}% trigger.` : 'Decision is recalculating.'}</p></div>}
           <div className="map-source-note">District locations and risk inputs are illustrative. Natural Earth outlines bundled for offline use.</div>
         </section>
 
@@ -147,7 +146,7 @@ export default function Home() {
               <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis type="number" hide /><YAxis type="category" dataKey="name" width={105} tick={{ fill: 'var(--text-muted)', fontSize: 14 }} axisLine={false} tickLine={false} /><Tooltip formatter={(value) => money(Number(value))} contentStyle={{ background: 'var(--surface-raised)', border: '1px solid var(--line)', color: 'var(--text)' }} /><Bar dataKey="cost" fill="#55d6c2" radius={0} isAnimationActive={false} />
             </BarChart></ResponsiveContainer> : <div className="chart-empty">Waiting for plan…</div>}
           </div><div className="cost-values">{chartData.map((item) => <div key={item.name}><span>{item.name}</span><strong>{money(item.cost)}</strong></div>)}</div></section>
-          <section className="earmark-section"><div className="section-title">Stock view</div><div className="segmented" role="group" aria-label="Warehouse funding view"><button className={routeView === 'flexible' ? 'active' : ''} onClick={() => setRouteView('flexible')}>Flexible</button><button className={routeView === 'earmarked' ? 'active' : ''} onClick={() => setRouteView('earmarked')}>Earmarked</button></div><div className="opportunity"><span>{routeView === 'earmarked' ? 'Cost of earmarking' : 'Value unlocked'}</span><strong>{activeMetrics ? `${number(activeMetrics.earmarkingOpportunityCostChildren)} children` : '—'}</strong><small>{activeMetrics ? `${money(activeMetrics.earmarkingOpportunityCostUsd)} opportunity cost` : 'Plan is loading'}</small></div></section>
+          <section className="earmark-section"><div className="section-title">Stock view</div><div className="segmented" role="group" aria-label="Warehouse funding view"><button className={routeView === 'earmarked' ? 'active' : ''} onClick={() => { setRouteView('earmarked'); setFocusedDistrictId(null); }}>Earmarked</button><button className={routeView === 'flexible' ? 'active' : ''} onClick={() => { setRouteView('flexible'); setFocusedDistrictId(null); }}>Flexible</button></div><div className="opportunity"><span>{routeView === 'earmarked' ? 'Cost of earmarking' : 'Value unlocked'}</span><strong>{activeMetrics ? `${number(activeMetrics.earmarkingOpportunityCostChildren)} children` : '—'}</strong><small>{activeMetrics ? `${money(activeMetrics.earmarkingOpportunityCostUsd)} opportunity cost` : 'Plan is loading'}</small></div></section>
           <details className="details-section"><summary>Details <span>Stage costs, risk, provenance</span></summary>{plan && activeMetrics && <div className="details-content"><dl><dt>Stage 1 spend</dt><dd>{money(activeMetrics.stage1SpendUsd)}</dd><dt>Expected Stage 2 cost</dt><dd>{money(activeMetrics.expectedStage2RecourseUsd)}</dd><dt>Reactive baseline</dt><dd>{money(activeMetrics.reactiveBaselineCostUsd)}</dd><dt>Gross value per $1 Stage 1 spend</dt><dd>${activeMetrics.savingsToInvestmentRatio.toFixed(2)} / $1</dd></dl><p className="formula">Backend ratio = 1 + (reactive baseline − stochastic cost) ÷ Stage 1 spend. The API returns this gross ratio.</p><div className="risk-list">{activeDecisions.map((decision) => <div key={decision.districtId}><span>{decision.districtName}</span><span>p {Math.round(decision.hazardProb * 100)}% · p* {Math.round(decision.pStar * 100)}% · {actionLabel(decision.action)}</span></div>)}</div><p className="provenance">Provenance fields: {plan.provenance.fredSeriesId}, date {plan.provenance.fredBrentDate}; HDX label “{plan.provenance.hdxDatasetLabel}”; weather update {plan.provenance.openMeteoUpdatedAt}.</p><p className="provenance"><strong>Hand-set in data/corridors.json (illustrative):</strong> corridor currency, FX, staple and child-conversion assumptions; district names, coordinates, child counts, demand, prices, shock multipliers, probabilities, costs and rainfall fallbacks; hub names, locations, funding, capacity, stock and unit costs; initial tickets; and cached signal/provenance snapshots. None is presented here as a verified WFP, FRED, HDX or Open-Meteo observation.</p></div>}</details>
           <div className="results-foot"><span className={calculating ? 'calc-indicator busy' : 'calc-indicator'} />{calculating ? 'Updating estimate…' : source === 'offline-fallback' ? 'Illustrative offline fallback' : 'Illustrative corridor assumptions'}<span className="unit-note">USD · kg · children</span></div>
         </aside>

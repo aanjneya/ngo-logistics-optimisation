@@ -73,7 +73,9 @@ type Props = {
   routes: DispatchRoute[];
   decisions: DistrictDecision[];
   selectedDistrictId: string | null;
+  focusedDistrictId: string | null;
   onSelectDistrict: (districtId: string) => void;
+  onFocusRoutes: (districtId: string | null) => void;
 };
 
 export default function OfflineCorridorMap({
@@ -82,7 +84,9 @@ export default function OfflineCorridorMap({
   routes,
   decisions,
   selectedDistrictId,
+  focusedDistrictId,
   onSelectDistrict,
+  onFocusRoutes,
 }: Props) {
   const maxChildren = Math.max(...districts.map((district) => district.childrenUnder5AtRisk), 1);
   const selectedDistrict = districts.find((district) => district.id === selectedDistrictId);
@@ -180,6 +184,7 @@ export default function OfflineCorridorMap({
       <div className="map-selection" aria-live="polite">
         {selectedDistrict && (
           <>
+            <div className="eyebrow">Selected district</div>
             <div className="selection-title">{selectedDistrict.name}</div>
             <div className="selection-action">{actionLabel(selectedDecision?.action)}</div>
             <div className="selection-meta">
@@ -187,9 +192,9 @@ export default function OfflineCorridorMap({
                 ? `${Math.round(selectedDecision.hazardProb * 100)}% risk · ${Math.round(selectedDecision.pStar * 100)}% trigger`
                 : 'Plan is loading'}
             </div>
+            {selectedDecision && <button className="focus-route-button" onClick={() => onFocusRoutes(focusedDistrictId === selectedDistrict.id ? null : selectedDistrict.id)}>{focusedDistrictId === selectedDistrict.id ? 'Show all routes' : 'Focus routes'}</button>}
           </>
         )}
-        {!selectedDistrict && <div className="selection-meta">Select a district to see the recommendation.</div>}
       </div>
 
       <div className="map-legend" aria-label="Map legend">
