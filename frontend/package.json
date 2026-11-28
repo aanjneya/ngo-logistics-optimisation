@@ -6,7 +6,7 @@
     "dev": "next dev",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "build": "next build"
+    "build": "next build --webpack"
   },
   "dependencies": {
     "next": "16.4.5",
