@@ -1,159 +1,137 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import type { CorridorStateResponse, OptimizeResponse } from '../../../API_CONTRACT';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { CorridorStateResponse, HazardTimeline, OptimizeRequest, OptimizeResponse } from '../../../API_CONTRACT';
+import OfflineCorridorMap from '../components/OfflineCorridorMap';
 import { getCorridorState, isRuntimeMock, optimize, type ApiSource } from '../lib/api';
 
-const sourceLabels: Record<ApiSource, string> = {
-  live: 'LIVE',
-  'backend-mock': 'BACKEND MOCK',
-  'offline-fallback': 'OFFLINE FALLBACK',
+const START: Omit<OptimizeRequest, 'corridor' | 'cluster' | 'timeline'> = {
+  shockDeltaPct: 15, holdingCostMultiplier: 1, falseAlarmTolerance: 0.5, oilShockPct: 10,
 };
+const money = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`;
+const number = (value: number) => Math.round(value).toLocaleString('en-US');
+const sourceName: Record<ApiSource, string> = { live: 'LIVE', 'backend-mock': 'BACKEND MOCK', 'offline-fallback': 'OFFLINE FALLBACK' };
 
-function formatUsd(value: number | undefined): string {
-  if (value === undefined) return '—';
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function combinedSource(sources: ApiSource[]): ApiSource {
-  if (sources.includes('offline-fallback')) return 'offline-fallback';
-  if (sources.includes('backend-mock')) return 'backend-mock';
-  return 'live';
-}
-
-export default function HomePage() {
+export default function Home() {
+  const [timeline, setTimeline] = useState<HazardTimeline>('slow_drought_2_4m');
+  const [controls, setControls] = useState(START);
   const [state, setState] = useState<CorridorStateResponse | null>(null);
   const [plan, setPlan] = useState<OptimizeResponse | null>(null);
-  const [source, setSource] = useState<ApiSource | null>(null);
-  const [fallbackReasons, setFallbackReasons] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [stateSource, setStateSource] = useState<ApiSource>('offline-fallback');
+  const [planSource, setPlanSource] = useState<ApiSource>('offline-fallback');
+  const [stateError, setStateError] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [routeView, setRouteView] = useState<'flexible' | 'earmarked'>('flexible');
+  const [runtimeMock, setRuntimeMock] = useState(false);
+  const [calculating, setCalculating] = useState(false);
+  const sequence = useRef(0);
+  const source: ApiSource = stateSource === 'offline-fallback' || planSource === 'offline-fallback'
+    ? 'offline-fallback' : stateSource === 'backend-mock' || planSource === 'backend-mock' ? 'backend-mock' : 'live';
+  const visibleRoutes = routeView === 'earmarked' ? plan?.routes ?? [] : plan?.relaxedRoutes ?? [];
 
   useEffect(() => {
-    const forceMock = isRuntimeMock(window.location.search);
-    let active = true;
-    const request = {
-      corridor: 'east_africa_kenya' as const,
-      cluster: 'food' as const,
-      timeline: 'slow_drought_2_4m' as const,
-      shockDeltaPct: 0,
-      holdingCostMultiplier: 1,
-      falseAlarmTolerance: 0.5,
-      oilShockPct: 0,
-    };
-    Promise.all([
-      getCorridorState(request, forceMock),
-      optimize(request, forceMock),
-    ]).then(([corridorResult, optimizeResult]) => {
-      if (!active) return;
-      setState(corridorResult.response.data ?? null);
-      setPlan(optimizeResult.response.data ?? null);
-      setSource(combinedSource([corridorResult.source, optimizeResult.source]));
-      setFallbackReasons(
-        [corridorResult, optimizeResult]
-          .filter((result) => result.source === 'offline-fallback')
-          .map((result) => result.fallbackReason ?? 'Backend unavailable'),
-      );
-    }).catch((error: unknown) => {
-      if (active) setFallbackReasons([error instanceof Error ? error.message : 'Unexpected API error']);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
+    const initial = window.setTimeout(() => setRuntimeMock(isRuntimeMock(window.location.search)), 0);
+    const updateMock = () => setRuntimeMock(isRuntimeMock(window.location.search));
+    window.addEventListener('popstate', updateMock);
+    return () => { window.clearTimeout(initial); window.removeEventListener('popstate', updateMock); };
   }, []);
 
-  const metrics = plan?.metrics;
-  const illustrativeInputs = 'Illustrative inputs from data/corridors.json: corridor currency, FX depreciation, staple and child-conversion assumptions; all district names/coordinates, at-risk child counts, demand and price baselines, shock multipliers/probabilities, holding/deprivation costs and rainfall fallback; warehouse names/locations/funding/capacity/stock/costs; seeded tickets; and cached signal/provenance snapshots.';
-  const dataNote = source === 'offline-fallback'
-    ? `OFFLINE FALLBACK: ${fallbackReasons.join('; ')}. Showing local fixtures. ${illustrativeInputs}`
-    : source === 'backend-mock'
-      ? `BACKEND MOCK: server returned a mocked response. ${illustrativeInputs}`
-      : source === 'live'
-        ? `Backend reports LIVE (mocked=false); it does not identify partial per-signal fallbacks. ${illustrativeInputs} The HDX dataset label is not per-value source proof.`
-        : 'Connecting to the backend…';
+  useEffect(() => {
+    const controller = new AbortController();
+    void getCorridorState({ timeline }, runtimeMock, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setState(result.response.data ?? null);
+      setStateSource(result.source);
+      if (result.fallbackReason) setStateError('Backend unavailable; illustrative offline data shown.');
+    });
+    return () => controller.abort();
+  }, [timeline, runtimeMock]);
+
+  useEffect(() => {
+    if (!state) return;
+    const requestId = ++sequence.current;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const request: OptimizeRequest = {
+        corridor: state.corridor, cluster: state.cluster, timeline, ...controls, mock: runtimeMock,
+      };
+      void optimize(request, runtimeMock, controller.signal).then((result) => {
+        if (controller.signal.aborted || requestId !== sequence.current) return;
+        setPlan(result.response.data ?? null);
+        setPlanSource(result.source);
+        setCalculating(false);
+      });
+    }, 220);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [state, timeline, controls, runtimeMock]);
+
+  const reset = useCallback(() => { setCalculating(true); setControls(START); setTimeline('slow_drought_2_4m'); setRouteView('flexible'); setSelectedId(null); setStateError(''); }, []);
+  const change = (key: keyof typeof START, value: number) => { setCalculating(true); setControls((current) => ({ ...current, [key]: value })); };
+  const changeTimeline = (value: HazardTimeline) => { setCalculating(true); setStateError(''); setTimeline(value); };
+  const districts = state?.districts ?? [];
+  const decisions = plan?.decisions ?? [];
+  const selected = districts.find((district) => district.id === selectedId);
+  const selectedDecision = decisions.find((decision) => decision.districtId === selectedId);
+  const totalKg = visibleRoutes.reduce((sum, route) => sum + route.quantityKg, 0);
+  const districtCount = new Set(visibleRoutes.map((route) => route.toDistrictId)).size;
+  const chartData = useMemo(() => plan ? [
+    { name: 'Pre-positioned', cost: plan.metrics.totalStochasticCostUsd },
+    { name: 'Reactive', cost: plan.metrics.reactiveBaselineCostUsd },
+  ] : [], [plan]);
 
   return (
     <main className="command-center">
       <header className="topbar">
-        <Link className="brand" href="/" aria-label="AegisAid home">
-          <span className="brand-mark" aria-hidden="true">A</span>
-          <span><strong>AegisAid</strong><small>ANTICIPATORY LOGISTICS</small></span>
-        </Link>
-        <div className="topbar-meta">
-          <span className="status-dot" />
-          <span>KENYA CORRIDOR</span>
-          <span className={`source-badge ${source ?? 'connecting'}`} role="status" aria-live="polite">
-            {loading ? 'CONNECTING' : sourceLabels[source ?? 'offline-fallback']}
-          </span>
+        <div className="brand">AegisAid</div>
+        <div className="corridor-label"><span className="eyebrow">Corridor</span><strong>Kenya</strong><span className="disabled-option">North India</span></div>
+        <div className="timeline-switch" role="group" aria-label="Shock timeline">
+          <button className={timeline === 'slow_drought_2_4m' ? 'active' : ''} onClick={() => changeTimeline('slow_drought_2_4m')}>Slow drought · 2–4 mo</button>
+          <button className={timeline === 'sudden_shock_1_6w' ? 'active' : ''} onClick={() => changeTimeline('sudden_shock_1_6w')}>Sudden shock · 1–6 wk</button>
         </div>
+        <div className={`source-badge source-${source}`} title={stateError || 'Data source status'}><span className="status-dot" />{sourceName[source]}</div>
       </header>
 
-      <section className="welcome" aria-labelledby="page-title">
-        <div>
-          <p className="eyebrow">FIELD OPERATIONS / FOOD & NUTRITION</p>
-          <h1 id="page-title">Anticipate the shock.<br /><span>Protect the next meal.</span></h1>
-          <p className="intro">A decision workspace for pre-positioning child nutrition aid across Kenya.</p>
-        </div>
-        <div className="readiness-card">
-          <span className="card-label">CORRIDOR SNAPSHOT</span>
-          <strong>{loading ? 'Loading…' : `${state?.districts.length ?? 0} districts`}</strong>
-          <span>{state?.warehouses.length ?? 0} illustrative hubs · slow drought outlook</span>
-        </div>
-      </section>
-
-      <section className="workspace" aria-label="Command center preview">
-        <aside className="panel controls-panel">
-          <div className="section-heading"><span className="step-number">01</span><h2>Decision inputs</h2></div>
-          <p className="panel-copy">Tune the scenario to compare early action with holding cash for later response.</p>
-          <div className="disabled-control"><span>PRICE SHOCK</span><strong>Configure in next step</strong></div>
-          <div className="disabled-control"><span>HOLDING COST</span><strong>Configure in next step</strong></div>
-          <div className="disabled-control"><span>FALSE-ALARM TOLERANCE</span><strong>Configure in next step</strong></div>
-          <button className="reset-button" type="button" disabled>Reset scenario</button>
+      <div className="workspace">
+        <aside className="controls-panel panel">
+          <div className="panel-heading"><div><div className="eyebrow">Planning inputs</div><h1>Food response</h1></div><span className="cluster-tag">Food</span></div>
+          <div className="control-list">
+            <Slider label="Price shock" value={controls.shockDeltaPct} min={-20} max={60} step={1} display={`${controls.shockDeltaPct}%`} onChange={(v) => change('shockDeltaPct', v)} />
+            <Slider label="Storage cost" value={controls.holdingCostMultiplier} min={0.5} max={2} step={0.05} display={`${controls.holdingCostMultiplier.toFixed(2)}×`} onChange={(v) => change('holdingCostMultiplier', v)} />
+            <Slider label="Accepted false alarms" value={controls.falseAlarmTolerance} min={0} max={1} step={0.01} display={`${Math.round(controls.falseAlarmTolerance * 100)}%`} onChange={(v) => change('falseAlarmTolerance', v)} />
+            <Slider label="Oil shock" value={controls.oilShockPct} min={-30} max={80} step={1} display={`${controls.oilShockPct}%`} onChange={(v) => change('oilShockPct', v)} />
+          </div>
+          <div className="control-foot"><button className="reset-button" onClick={reset}>Start state</button><span>Changes recalculate automatically</span></div>
+          <div className="input-note"><strong>Illustrative inputs</strong><span>Oil range follows backend validation bounds.</span></div>
+          {stateError && <div className="inline-error" role="status">{stateError}</div>}
         </aside>
 
-        <section className="panel map-placeholder" aria-label="Kenya corridor map preview">
-          <div className="map-header">
-            <div><span className="card-label">KENYA / FOOD</span><h2>Risk &amp; logistics map</h2></div>
-            <span className="offline-pill"><span /> OFFLINE READY</span>
-          </div>
-          <div className="map-grid">
-            <p className="sr-only">Schematic Kenya corridor preview with illustrative district risk areas, warehouse hubs, and dispatch routes.</p>
-            <div className="map-graphic" aria-hidden="true">
-              <div className="kenya-shape"><span className="map-district district-one"/><span className="map-district district-two"/><span className="map-district district-three"/></div>
-              <span className="map-marker marker-lodwar">Lodwar hub</span>
-              <span className="map-marker marker-isiolo">Isiolo hub</span>
-              <span className="route-line route-a"/><span className="route-line route-b"/>
-              <span className="map-label label-turkana">TURKANA</span>
-              <span className="map-label label-marsabit">MARSABIT</span>
-              <span className="map-label label-mandera">MANDERA</span>
-            </div>
-            <div className="map-caption"><span className="caption-pin"/> Offline map layer and district selection arrive in the next step.</div>
-          </div>
-          <div className="map-legend"><span><i className="legend-low"/> Lower risk</span><span><i className="legend-elevated"/> Elevated</span><span><i className="legend-high"/> High</span><small>Illustrative · schematic</small></div>
+        <section className="map-panel panel" aria-label="Risk and logistics map">
+          <div className="map-header"><div><div className="eyebrow">East Africa · offline map</div><div className="map-caption">District risk and planned food movement</div></div><span className="schematic-label">Routes schematic</span></div>
+          {!state ? <div className="map-state" role="status">Loading corridor data…</div> : districts.length === 0 ? <div className="map-state">No districts are available for this corridor.</div> : (
+            <OfflineCorridorMap districts={districts} warehouses={state.warehouses} routes={visibleRoutes} decisions={decisions} selectedDistrictId={selectedId} onSelectDistrict={setSelectedId} />
+          )}
+          {selected && <div className="district-detail"><div><span className="eyebrow">Selected district</span><strong>{selected.name}</strong></div><div className="district-action">{selectedDecision?.action === 'pre_position_grain' ? 'Buy now' : 'Hold cash'}</div><p>{selectedDecision ? `${Math.round(selectedDecision.hazardProb * 100)}% estimated risk against a ${Math.round(selectedDecision.pStar * 100)}% trigger.` : 'Decision is recalculating.'}</p></div>}
+          <div className="map-source-note">District locations and risk inputs are illustrative. Natural Earth outlines bundled for offline use.</div>
         </section>
 
-        <aside className="panel results-panel">
-          <div className="section-heading"><span className="step-number">02</span><h2>Plan impact</h2></div>
-          <p className="panel-copy">Indicative scenario outcomes, calculated with a deterministic mock placeholder.</p>
-          <div className="impact-number"><strong>{metrics?.extraChildrenFed.toLocaleString('en-US') ?? (loading ? 'Loading…' : '—')}</strong><span>extra children fed <b>SIMULATION</b></span></div>
-          <div className="metric-list">
-            <div><span>Stage 1 spend</span><strong>{formatUsd(metrics?.stage1SpendUsd)}</strong></div>
-            <div><span>Expected Stage 2 cost</span><strong>{formatUsd(metrics?.expectedStage2RecourseUsd)}</strong></div>
-            <div><span>Reactive baseline</span><strong>{formatUsd(metrics?.reactiveBaselineCostUsd)}</strong></div>
-            <div><span>Savings / investment</span><strong>{metrics ? `${metrics.savingsToInvestmentRatio.toFixed(2)}×` : '—'}</strong></div>
-          </div>
-          <p className="provenance"><span>DATA &amp; SOURCE STATUS</span>{dataNote}</p>
+        <aside className="results-panel panel" aria-label="Plan results">
+          <div className="results-heading"><div className="eyebrow">Recommended action</div><div className="action-sentence">{plan ? `Pre-position ${(totalKg / 1000).toFixed(0)} t to ${districtCount} districts` : 'Calculating plan'}</div></div>
+          <section className="impact-number" aria-live="polite"><div className="eyebrow">Extra children reached · simulation</div><div key={plan?.metrics.extraChildrenFed ?? 'loading'} className="big-number">{plan ? number(plan.metrics.extraChildrenFed) : '—'}</div><div className="impact-caption">Estimated additional children fed</div></section>
+          <section className="cost-section"><div className="section-title">Early vs. reactive cost</div><div className="chart-wrap">
+            {plan ? <ResponsiveContainer width="100%" height="100%"><BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap={12}>
+              <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis type="number" hide /><YAxis type="category" dataKey="name" width={105} tick={{ fill: 'var(--text-muted)', fontSize: 14 }} axisLine={false} tickLine={false} /><Tooltip formatter={(value) => money(Number(value))} contentStyle={{ background: 'var(--surface-raised)', border: '1px solid var(--line)', color: 'var(--text)' }} /><Bar dataKey="cost" fill="#55d6c2" radius={0} isAnimationActive={false} />
+            </BarChart></ResponsiveContainer> : <div className="chart-empty">Waiting for plan…</div>}
+          </div><div className="cost-values">{chartData.map((item) => <div key={item.name}><span>{item.name}</span><strong>{money(item.cost)}</strong></div>)}</div></section>
+          <section className="earmark-section"><div className="section-title">Stock view</div><div className="segmented" role="group" aria-label="Warehouse funding view"><button className={routeView === 'flexible' ? 'active' : ''} onClick={() => setRouteView('flexible')}>Flexible</button><button className={routeView === 'earmarked' ? 'active' : ''} onClick={() => setRouteView('earmarked')}>Earmarked</button></div><div className="opportunity"><span>Cost of earmarking</span><strong>{plan ? `${number(plan.metrics.earmarkingOpportunityCostChildren)} children` : '—'}</strong><small>{plan ? `${money(plan.metrics.earmarkingOpportunityCostUsd)} opportunity cost` : 'Plan is loading'}</small></div></section>
+          <details className="details-section"><summary>Details <span>Stage costs, risk, provenance</span></summary>{plan && <div className="details-content"><dl><dt>Stage 1 spend</dt><dd>{money(plan.metrics.stage1SpendUsd)}</dd><dt>Expected Stage 2 cost</dt><dd>{money(plan.metrics.expectedStage2RecourseUsd)}</dd><dt>Reactive baseline</dt><dd>{money(plan.metrics.reactiveBaselineCostUsd)}</dd><dt>Gross value per $1 Stage 1 spend</dt><dd>${plan.metrics.savingsToInvestmentRatio.toFixed(2)} / $1</dd></dl><p className="formula">Backend ratio = 1 + (reactive baseline − stochastic cost) ÷ Stage 1 spend. The API returns this gross ratio.</p><div className="risk-list">{decisions.map((decision) => <div key={decision.districtId}><span>{decision.districtName}</span><span>p {Math.round(decision.hazardProb * 100)}% · p* {Math.round(decision.pStar * 100)}% · {decision.action === 'pre_position_grain' ? 'Buy now' : 'Hold cash'}</span></div>)}</div><p className="provenance">Provenance fields: {plan.provenance.fredSeriesId}, date {plan.provenance.fredBrentDate}; HDX label “{plan.provenance.hdxDatasetLabel}”; weather update {plan.provenance.openMeteoUpdatedAt}.</p><p className="provenance"><strong>Hand-set in data/corridors.json (illustrative):</strong> corridor currency, FX, staple and child-conversion assumptions; district names, coordinates, child counts, demand, prices, shock multipliers, probabilities, costs and rainfall fallbacks; hub names, locations, funding, capacity, stock and unit costs; initial tickets; and cached signal/provenance snapshots. None is presented here as a verified WFP, FRED, HDX or Open-Meteo observation.</p></div>}</details>
+          <div className="results-foot"><span className={calculating ? 'calc-indicator busy' : 'calc-indicator'} />{calculating ? 'Updating estimate…' : source === 'offline-fallback' ? 'Illustrative offline fallback' : 'Illustrative corridor assumptions'}<span className="unit-note">USD · kg · children</span></div>
         </aside>
-      </section>
-
-      <footer className="footer-line">
-        <span>AEGIS AID <i/> DECISION SUPPORT FOR CHILD NUTRITION</span>
-        <span>{loading ? 'Loading demo fixture…' : `Fixture ready · ${state?.districts.length ?? 0} districts · ${state?.warehouses.length ?? 0} hubs`}</span>
-      </footer>
+      </div>
     </main>
   );
+}
+
+function Slider({ label, value, min, max, step, display, onChange }: { label: string; value: number; min: number; max: number; step: number; display: string; onChange: (value: number) => void }) {
+  return <label className="slider-control"><span className="slider-label">{label}<output>{display}</output></span><input type="range" value={value} min={min} max={max} step={step} onChange={(event) => onChange(Number(event.target.value))} /><span className="range-labels"><span>{min}</span><span>{max}</span></span></label>;
 }

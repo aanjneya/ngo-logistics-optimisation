@@ -192,7 +192,7 @@ export function optimizeFixture(request: OptimizeRequest): OptimizeResponse {
       expectedStage2RecourseUsd: recourse,
       totalStochasticCostUsd: stage1 + recourse,
       reactiveBaselineCostUsd: baseline,
-      savingsToInvestmentRatio: Number(((baseline - stage1 - recourse) / Math.max(1, stage1)).toFixed(2)),
+      savingsToInvestmentRatio: Number((1 + Math.max(0, baseline - stage1 - recourse) / Math.max(1, stage1)).toFixed(2)),
       extraChildrenFed: Math.round(18000 * scale),
       earmarkingOpportunityCostChildren: Math.round(2100 * Math.max(0.4, scale)),
       earmarkingOpportunityCostUsd: Math.round(16800 * Math.max(0.4, scale)),

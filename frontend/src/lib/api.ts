@@ -38,12 +38,14 @@ async function request<T>(
   path: string,
   init: RequestInit,
   fallback: () => T,
+  signal?: AbortSignal,
 ): Promise<ApiResult<T>> {
   try {
     const result = await fetch(`${apiBaseUrl}${path}`, {
       ...init,
       headers: { 'Content-Type': 'application/json', ...init.headers },
       cache: 'no-store',
+      signal,
     });
     const payload = (await result.json()) as ApiResponse<T>;
     if (!result.ok || !payload.ok || payload.data === undefined) {
@@ -72,6 +74,7 @@ export type CorridorQuery = {
 export async function getCorridorState(
   query: CorridorQuery = {},
   forceMock = false,
+  signal?: AbortSignal,
 ): Promise<ApiResult<CorridorStateResponse>> {
   const requestedMock = configuredMock || forceMock;
   const params = new URLSearchParams({
@@ -84,12 +87,14 @@ export async function getCorridorState(
     `${API_ROUTES.CORRIDOR_STATE}?${params.toString()}`,
     { method: 'GET' },
     () => corridorFixture,
+    signal,
   );
 }
 
 export async function optimize(
   requestBody: OptimizeRequest,
   forceMock = false,
+  signal?: AbortSignal,
 ): Promise<ApiResult<OptimizeResponse>> {
   const requestedMock = configuredMock || forceMock;
   return request(
@@ -99,5 +104,6 @@ export async function optimize(
       body: JSON.stringify({ ...requestBody, mock: requestedMock }),
     },
     () => optimizeFixture({ ...requestBody, mock: requestedMock }),
+    signal,
   );
 }
