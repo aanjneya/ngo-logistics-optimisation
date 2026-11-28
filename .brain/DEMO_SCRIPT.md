@@ -15,3 +15,7 @@
 - **Layer 1 (Primary)**: Live deployed cloud URL from `main` (no single-laptop/HDMI failure point).
 - **Layer 2 (Wi-Fi / API drop)**: Flip `MOCK_MODE=true` instantly via runtime toggle (`?mock=1` or UI hotkey with subtle `MOCK` indicator badge).
 - **Layer 3 (Total fallback)**: Tag `demo-safe` on the last green `main` commit 60 min before submission + record a 60–90s backup screen recording.
+# AegisAid Demo Script (Step 1 foundation)
+
+1. Open the single-screen Kenya command center and point out the illustrative-data label and MOCK badge.
+2. Explain that the map and decision controls arrive in the next slice; this skeleton establishes the offline-safe typed data path.
