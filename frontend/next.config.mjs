@@ -7,7 +7,6 @@ const frontendDir = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   experimental: { externalDir: true },
   turbopack: { root: path.resolve(frontendDir, '..') },
-  env: { MOCK_MODE: process.env.MOCK_MODE ?? 'true' },
 };
 
 export default nextConfig;

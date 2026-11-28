@@ -2,64 +2,102 @@ import { API_ROUTES } from '../../../API_CONTRACT';
 import type {
   ApiResponse,
   CorridorStateResponse,
+  HazardTimeline,
+  AidCluster,
   OptimizeRequest,
   OptimizeResponse,
+  RegionCorridorId,
 } from '../../../API_CONTRACT';
 import { corridorFixture, optimizeFixture } from '../mocks/fixtures';
 
+export type ApiSource = 'live' | 'backend-mock' | 'offline-fallback';
+
 export type ApiResult<T> = {
   response: ApiResponse<T>;
-  mocked: boolean;
+  source: ApiSource;
+  fallbackReason?: string;
 };
 
-const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
-const envMock = process.env.MOCK_MODE !== 'false';
+const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000').replace(/\/$/, '');
+const configuredMock = process.env.NEXT_PUBLIC_MOCK_MODE?.trim().toLowerCase() === 'true';
 
 export function isRuntimeMock(search: string): boolean {
   return new URLSearchParams(search).get('mock') === '1';
 }
 
-async function request<T>(path: string, init?: RequestInit, forceMock = false): Promise<ApiResult<T>> {
-  if (envMock || forceMock) {
-    return { response: { ok: true, data: undefined, mocked: true } as ApiResponse<T>, mocked: true };
+function responseError(payload: unknown, status: number): string {
+  if (payload && typeof payload === 'object') {
+    const body = payload as { error?: { message?: unknown }; detail?: unknown };
+    if (typeof body.error?.message === 'string') return body.error.message;
+    if (typeof body.detail === 'string') return body.detail;
   }
+  return `Backend request failed (HTTP ${status})`;
+}
 
+async function request<T>(
+  path: string,
+  init: RequestInit,
+  fallback: () => T,
+): Promise<ApiResult<T>> {
   try {
     const result = await fetch(`${apiBaseUrl}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
+      headers: { 'Content-Type': 'application/json', ...init.headers },
       cache: 'no-store',
     });
-    const response = (await result.json()) as ApiResponse<T>;
-    if (!result.ok || !response.ok || response.data === undefined) {
-      throw new Error(response.error?.message ?? `Request failed (${result.status})`);
+    const payload = (await result.json()) as ApiResponse<T>;
+    if (!result.ok || !payload.ok || payload.data === undefined) {
+      throw new Error(responseError(payload, result.status));
     }
-    return { response, mocked: response.mocked === true };
-  } catch {
-    return { response: { ok: true, data: undefined, mocked: true } as ApiResponse<T>, mocked: true };
+    return {
+      response: payload,
+      source: payload.mocked === true ? 'backend-mock' : 'live',
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Unknown network error';
+    return {
+      response: { ok: true, data: fallback(), mocked: true },
+      source: 'offline-fallback',
+      fallbackReason: reason,
+    };
   }
 }
 
-export async function getCorridorState(forceMock = false): Promise<ApiResult<CorridorStateResponse>> {
-  const result = await request<CorridorStateResponse>(
-    `${API_ROUTES.CORRIDOR_STATE}?corridor=east_africa_kenya&cluster=food&timeline=slow_drought_2_4m${forceMock ? '&mock=1' : ''}`,
-    undefined,
-    forceMock,
+export type CorridorQuery = {
+  corridor?: RegionCorridorId;
+  cluster?: AidCluster;
+  timeline?: HazardTimeline;
+};
+
+export async function getCorridorState(
+  query: CorridorQuery = {},
+  forceMock = false,
+): Promise<ApiResult<CorridorStateResponse>> {
+  const requestedMock = configuredMock || forceMock;
+  const params = new URLSearchParams({
+    corridor: query.corridor ?? 'east_africa_kenya',
+    cluster: query.cluster ?? 'food',
+    timeline: query.timeline ?? 'slow_drought_2_4m',
+    mock: String(requestedMock),
+  });
+  return request(
+    `${API_ROUTES.CORRIDOR_STATE}?${params.toString()}`,
+    { method: 'GET' },
+    () => corridorFixture,
   );
-  if (result.mocked || !result.response.data) {
-    return { response: { ok: true, data: corridorFixture, mocked: true }, mocked: true };
-  }
-  return result;
 }
 
-export async function optimize(requestBody: OptimizeRequest, forceMock = false): Promise<ApiResult<OptimizeResponse>> {
-  const result = await request<OptimizeResponse>(
+export async function optimize(
+  requestBody: OptimizeRequest,
+  forceMock = false,
+): Promise<ApiResult<OptimizeResponse>> {
+  const requestedMock = configuredMock || forceMock;
+  return request(
     API_ROUTES.OPTIMIZE,
-    { method: 'POST', body: JSON.stringify({ ...requestBody, mock: forceMock || requestBody.mock }) },
-    forceMock,
+    {
+      method: 'POST',
+      body: JSON.stringify({ ...requestBody, mock: requestedMock }),
+    },
+    () => optimizeFixture({ ...requestBody, mock: requestedMock }),
   );
-  if (result.mocked || !result.response.data) {
-    return { response: { ok: true, data: optimizeFixture(requestBody), mocked: true }, mocked: true };
-  }
-  return result;
 }

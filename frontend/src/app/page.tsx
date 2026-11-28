@@ -2,23 +2,79 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import type { CorridorStateResponse } from '../../../API_CONTRACT';
-import { getCorridorState, isRuntimeMock } from '../lib/api';
+import type { CorridorStateResponse, OptimizeResponse } from '../../../API_CONTRACT';
+import { getCorridorState, isRuntimeMock, optimize, type ApiSource } from '../lib/api';
+
+const sourceLabels: Record<ApiSource, string> = {
+  live: 'LIVE',
+  'backend-mock': 'BACKEND MOCK',
+  'offline-fallback': 'OFFLINE FALLBACK',
+};
+
+function formatUsd(value: number | undefined): string {
+  if (value === undefined) return '—';
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function combinedSource(sources: ApiSource[]): ApiSource {
+  if (sources.includes('offline-fallback')) return 'offline-fallback';
+  if (sources.includes('backend-mock')) return 'backend-mock';
+  return 'live';
+}
 
 export default function HomePage() {
   const [state, setState] = useState<CorridorStateResponse | null>(null);
-  const [mocked, setMocked] = useState(true);
+  const [plan, setPlan] = useState<OptimizeResponse | null>(null);
+  const [source, setSource] = useState<ApiSource | null>(null);
+  const [fallbackReasons, setFallbackReasons] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const forceMock = isRuntimeMock(window.location.search);
-    getCorridorState(forceMock)
-      .then(({ response, mocked: isMocked }) => {
-        setState(response.data ?? null);
-        setMocked(isMocked || response.mocked === true);
-      })
-      .finally(() => setLoading(false));
+    let active = true;
+    const request = {
+      corridor: 'east_africa_kenya' as const,
+      cluster: 'food' as const,
+      timeline: 'slow_drought_2_4m' as const,
+      shockDeltaPct: 0,
+      holdingCostMultiplier: 1,
+      falseAlarmTolerance: 0.5,
+      oilShockPct: 0,
+    };
+    Promise.all([
+      getCorridorState(request, forceMock),
+      optimize(request, forceMock),
+    ]).then(([corridorResult, optimizeResult]) => {
+      if (!active) return;
+      setState(corridorResult.response.data ?? null);
+      setPlan(optimizeResult.response.data ?? null);
+      setSource(combinedSource([corridorResult.source, optimizeResult.source]));
+      setFallbackReasons(
+        [corridorResult, optimizeResult]
+          .filter((result) => result.source === 'offline-fallback')
+          .map((result) => result.fallbackReason ?? 'Backend unavailable'),
+      );
+    }).catch((error: unknown) => {
+      if (active) setFallbackReasons([error instanceof Error ? error.message : 'Unexpected API error']);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
   }, []);
+
+  const metrics = plan?.metrics;
+  const illustrativeInputs = 'Illustrative inputs from data/corridors.json: corridor currency, FX depreciation, staple and child-conversion assumptions; all district names/coordinates, at-risk child counts, demand and price baselines, shock multipliers/probabilities, holding/deprivation costs and rainfall fallback; warehouse names/locations/funding/capacity/stock/costs; seeded tickets; and cached signal/provenance snapshots.';
+  const dataNote = source === 'offline-fallback'
+    ? `OFFLINE FALLBACK: ${fallbackReasons.join('; ')}. Showing local fixtures. ${illustrativeInputs}`
+    : source === 'backend-mock'
+      ? `BACKEND MOCK: server returned a mocked response. ${illustrativeInputs}`
+      : source === 'live'
+        ? `Backend reports LIVE (mocked=false); it does not identify partial per-signal fallbacks. ${illustrativeInputs} The HDX dataset label is not per-value source proof.`
+        : 'Connecting to the backend…';
 
   return (
     <main className="command-center">
@@ -30,7 +86,9 @@ export default function HomePage() {
         <div className="topbar-meta">
           <span className="status-dot" />
           <span>KENYA CORRIDOR</span>
-          {mocked && <span className="mock-badge" title="Illustrative offline demo data">MOCK</span>}
+          <span className={`source-badge ${source ?? 'connecting'}`} role="status" aria-live="polite">
+            {loading ? 'CONNECTING' : sourceLabels[source ?? 'offline-fallback']}
+          </span>
         </div>
       </header>
 
@@ -81,14 +139,14 @@ export default function HomePage() {
         <aside className="panel results-panel">
           <div className="section-heading"><span className="step-number">02</span><h2>Plan impact</h2></div>
           <p className="panel-copy">Indicative scenario outcomes, calculated with a deterministic mock placeholder.</p>
-          <div className="impact-number"><strong>18,000</strong><span>extra children fed <b>SIMULATION</b></span></div>
+          <div className="impact-number"><strong>{metrics?.extraChildrenFed.toLocaleString('en-US') ?? (loading ? 'Loading…' : '—')}</strong><span>extra children fed <b>SIMULATION</b></span></div>
           <div className="metric-list">
-            <div><span>Stage 1 spend</span><strong>$114k</strong></div>
-            <div><span>Expected Stage 2 cost</span><strong>$82k</strong></div>
-            <div><span>Reactive baseline</span><strong>$310k</strong></div>
-            <div><span>Savings / investment</span><strong>0.99×</strong></div>
+            <div><span>Stage 1 spend</span><strong>{formatUsd(metrics?.stage1SpendUsd)}</strong></div>
+            <div><span>Expected Stage 2 cost</span><strong>{formatUsd(metrics?.expectedStage2RecourseUsd)}</strong></div>
+            <div><span>Reactive baseline</span><strong>{formatUsd(metrics?.reactiveBaselineCostUsd)}</strong></div>
+            <div><span>Savings / investment</span><strong>{metrics ? `${metrics.savingsToInvestmentRatio.toFixed(2)}×` : '—'}</strong></div>
           </div>
-          <p className="provenance"><span>DATA NOTE</span> All figures are illustrative fixtures, not WFP, FRED, or Open-Meteo observations.</p>
+          <p className="provenance"><span>DATA &amp; SOURCE STATUS</span>{dataNote}</p>
         </aside>
       </section>
 
