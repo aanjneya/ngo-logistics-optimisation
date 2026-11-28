@@ -13,6 +13,7 @@
 - [x] `@slava` Connect backend API (frontend/)
 - [x] `@slava` Command Center UI redesign (frontend/)
 - [x] Write `.brain/DEMO_SCRIPT.md` (Part C)
+- [~] `@slava` Consistent Earmarked/Flexible plan views (API_CONTRACT.ts, backend/, frontend/)
 - [ ] Ship Walking Skeleton to live cloud URL (Hour 1.5 target)
 
 ## Next
