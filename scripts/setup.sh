@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# 60-second hackathon onboarding for aanjneya, daksh, jivi, tim.
+# 60-second hackathon onboarding for aanjneya and slava.
 # Designed to be run either manually or automatically by a coding agent on first session.
 #
 # Usage:
-#   ./scripts/setup.sh [aanjneya|daksh|jivi|tim]
+#   ./scripts/setup.sh [aanjneya|slava]
 #   ./scripts/setup.sh --check   # exits 0 if this clone is already configured, 1 otherwise
 
 set -euo pipefail
@@ -13,7 +13,7 @@ cd "$REPO_ROOT"
 
 is_valid_id() {
   case "$1" in
-    aanjneya|daksh|jivi|tim) return 0 ;;
+    aanjneya|slava) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -60,7 +60,7 @@ detect_teammate_id() {
 
   local matched=""
   local count=0
-  for candidate in aanjneya daksh jivi tim; do
+  for candidate in aanjneya slava; do
     if printf '%s\n' "$raw_tokens" | grep -Eq "^${candidate}[0-9]*$"; then
       matched="$candidate"
       count=$((count + 1))
@@ -78,19 +78,19 @@ USER_ID=""
 if [[ $# -eq 1 ]]; then
   USER_ID="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
   if ! is_valid_id "$USER_ID"; then
-    echo "Error: <id> must be one of: aanjneya, daksh, jivi, tim (got '$1')" >&2
+    echo "Error: <id> must be one of: aanjneya, slava (got '$1')" >&2
     exit 1
   fi
 elif [[ $# -eq 0 ]]; then
   USER_ID="$(detect_teammate_id || true)"
   if ! is_valid_id "$USER_ID"; then
     echo "Could not auto-detect teammate ID from git config or username." >&2
-    echo "Ask the user which teammate they are (aanjneya, daksh, jivi, tim) and run: ./scripts/setup.sh <id>" >&2
+    echo "Ask the user which teammate they are (aanjneya, slava) and run: ./scripts/setup.sh <id>" >&2
     exit 2
   fi
   echo "Auto-detected teammate ID: $USER_ID"
 else
-  echo "Usage: $0 [aanjneya|daksh|jivi|tim] | --check" >&2
+  echo "Usage: $0 [aanjneya|slava] | --check" >&2
   exit 1
 fi
 
@@ -125,26 +125,23 @@ else
   echo "[4/5] .env already exists — kept untouched."
 fi
 
-# 5. Fetch origin (best-effort; works offline/sandboxed) and switch to personal branch
+# 5. Fetch origin (best-effort; works offline/sandboxed) and ensure we are on main
 git fetch --quiet origin 2>/dev/null || true
 CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-if [[ "$CURRENT_BRANCH" == "$USER_ID" ]]; then
-  echo "[5/5] Already on branch: $USER_ID"
-elif git show-ref --verify --quiet "refs/heads/$USER_ID"; then
-  if ! git checkout --quiet "$USER_ID"; then
-    echo "WARN: Could not switch to existing branch '$USER_ID' due to uncommitted local changes. Commit/stash first, then run 'git checkout $USER_ID'." >&2
+if [[ "$CURRENT_BRANCH" == "main" ]]; then
+  echo "[5/5] Already on branch: main"
+elif git show-ref --verify --quiet "refs/heads/main"; then
+  if ! git checkout --quiet main; then
+    echo "WARN: Could not switch to 'main' due to uncommitted local changes. Commit/stash first, then run 'git checkout main'." >&2
     exit 1
   fi
-  echo "[5/5] Switched to existing branch: $USER_ID"
-elif git show-ref --verify --quiet "refs/remotes/origin/$USER_ID"; then
-  git checkout --quiet -b "$USER_ID" "origin/$USER_ID"
-  echo "[5/5] Checked out remote branch: $USER_ID"
+  echo "[5/5] Switched to branch: main"
 elif git show-ref --verify --quiet "refs/remotes/origin/main"; then
-  git checkout --quiet -b "$USER_ID" origin/main
-  echo "[5/5] Created branch '$USER_ID' from origin/main."
+  git checkout --quiet -b main origin/main
+  echo "[5/5] Checked out remote branch: main"
 else
-  git checkout --quiet -b "$USER_ID"
-  echo "[5/5] Created branch '$USER_ID' from current HEAD."
+  git checkout --quiet -b main
+  echo "[5/5] Created branch 'main' from current HEAD."
 fi
 
 echo ""

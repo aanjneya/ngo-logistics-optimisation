@@ -6,7 +6,7 @@
 ## Template
 
 ```markdown
-### [HH:MM] <Decision Title> (by <aanjneya|daksh|jivi|tim>)
+### [HH:MM] <Decision Title> (by <aanjneya|slava>)
 - **Context**: Why this decision was needed.
 - **Decision**: What we chose.
 - **Trade-offs**: What we gave up or need to watch out for.
@@ -28,3 +28,8 @@
   2. Added `.githooks/pre-push` (fast-passes `.brain/` & `challenge/`, verifies code on `main`, blocks `.env` & >25MB, has `ALLOW_MAIN_PUSH=1` escape hatch), stack-agnostic `scripts/verify.sh`, and `scripts/setup.sh`.
   3. Replaced `CLAUDE.md` symlink with `@AGENTS.md`, added `.claude/settings.json` allowlist for zero-intervention brain sync, collapsed live docs to 3-file core + 3h staleness guard, and added 2–3h rolling merge cadence.
 - **Trade-offs**: `.githooks/pre-push` requires each teammate to run `./scripts/setup.sh <id>` once; Antigravity/Codex users click "Always allow `./scripts/brain-push.sh`" once for zero-prompt auto-sync.
+
+### Switch to 2-Person Direct-to-Main Workflow (by aanjneya)
+- **Context**: Team size is 2 (`aanjneya`, `slava`) and personal branches add unnecessary merge overhead.
+- **Decision**: Both teammates work directly on `main` (`git pull --rebase origin main` before pushing). `setup.sh`, `brain-push.sh`, `AGENTS.md`, `SKILL.md`, and `.brain/` updated for `aanjneya` and `slava`.
+- **Trade-offs**: Relies on `.brain/TASKS.md` path ownership + `git pull --rebase` before pushing to avoid stepping on each other on `main`.

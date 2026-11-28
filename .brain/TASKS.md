@@ -19,3 +19,4 @@
 
 - [x] `@aanjneya` Initialize 4-person hackathon repo, `second-brain` skill, `AGENTS.md`, and symlinks
 - [x] `@aanjneya` Harden hackathon infra: 3-way `brain-push.sh`, `.githooks/pre-push`, `verify.sh`, `setup.sh`, `@AGENTS.md`, zero-intervention brain sync
+- [x] `@aanjneya` Reconfigure repo for 2-person (`aanjneya`, `slava`) direct-to-`main` workflow

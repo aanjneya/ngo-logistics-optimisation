@@ -1,6 +1,6 @@
 # Architecture
 
-> Shared system architecture for **start-hack-titans** (Aanjneya, Daksh, Jivi, Tim).
+> Shared system architecture for **start-hack-titans** (Aanjneya, Slava).
 > Write once at Hour 1–2 and update only on major structural changes.
 
 ## System Overview
