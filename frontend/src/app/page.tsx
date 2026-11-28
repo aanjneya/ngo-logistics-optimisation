@@ -9,6 +9,7 @@ import { createWaiverBrief, getCorridorState, isRuntimeMock, optimize, type ApiS
 const START: Omit<OptimizeRequest, 'corridor' | 'cluster' | 'timeline'> = {
   shockDeltaPct: 15, holdingCostMultiplier: 1, falseAlarmTolerance: 0.5, oilShockPct: 10,
 };
+const DEMO_TIMELINE: HazardTimeline = 'slow_drought_2_4m';
 const money = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`;
 const number = (value: number) => Math.round(value).toLocaleString('en-US');
 const sourceName: Record<ApiSource, string> = { live: 'LIVE', 'backend-mock': 'BACKEND MOCK', 'offline-fallback': 'OFFLINE FALLBACK' };
@@ -19,7 +20,6 @@ function actionLabel(action?: DistrictDecision['action']): string {
 }
 
 export default function Home() {
-  const [timeline, setTimeline] = useState<HazardTimeline>('slow_drought_2_4m');
   const [controls, setControls] = useState(START);
   const [state, setState] = useState<CorridorStateResponse | null>(null);
   const [plan, setPlan] = useState<OptimizeResponse | null>(null);
@@ -51,14 +51,14 @@ export default function Home() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void getCorridorState({ timeline }, runtimeMock, controller.signal).then((result) => {
+    void getCorridorState({ timeline: DEMO_TIMELINE }, runtimeMock, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       setState(result.response.data ?? null);
       setStateSource(result.source);
       if (result.fallbackReason) setStateError('Backend unavailable; illustrative offline data shown.');
     });
     return () => controller.abort();
-  }, [timeline, runtimeMock]);
+  }, [runtimeMock]);
 
   useEffect(() => {
     if (!state) return;
@@ -66,7 +66,7 @@ export default function Home() {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       const request: OptimizeRequest = {
-        corridor: state.corridor, cluster: state.cluster, timeline, ...controls, mock: runtimeMock,
+        corridor: state.corridor, cluster: state.cluster, timeline: DEMO_TIMELINE, ...controls, mock: runtimeMock,
       };
       void optimize(request, runtimeMock, controller.signal).then((result) => {
         if (controller.signal.aborted || requestId !== sequence.current) return;
@@ -76,11 +76,10 @@ export default function Home() {
       });
     }, 220);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [state, timeline, controls, runtimeMock]);
+  }, [state, controls, runtimeMock]);
 
-  const reset = useCallback(() => { setCalculating(true); setControls(START); setTimeline('slow_drought_2_4m'); setRouteView('earmarked'); setSelectedId(null); setStateError(''); }, []);
+  const reset = useCallback(() => { setCalculating(true); setControls(START); setRouteView('earmarked'); setSelectedId(null); setStateError(''); }, []);
   const change = (key: keyof typeof START, value: number) => { setCalculating(true); setControls((current) => ({ ...current, [key]: value })); };
-  const changeTimeline = (value: HazardTimeline) => { setCalculating(true); setStateError(''); setTimeline(value); };
   const districts = state?.districts ?? [];
   const selected = districts.find((district) => district.id === selectedId);
   const selectedDecision = activeDecisions.find((decision) => decision.districtId === selectedId);
@@ -113,11 +112,7 @@ export default function Home() {
     <main className="command-center">
       <header className="topbar">
         <div className="brand">AegisAid</div>
-        <div className="corridor-label"><span className="eyebrow">Corridor</span><strong>Kenya</strong><span className="disabled-option">North India</span></div>
-        <div className="timeline-switch" role="group" aria-label="Shock timeline">
-          <button className={timeline === 'slow_drought_2_4m' ? 'active' : ''} onClick={() => changeTimeline('slow_drought_2_4m')}>Slow drought · 2–4 mo</button>
-          <button className={timeline === 'sudden_shock_1_6w' ? 'active' : ''} onClick={() => changeTimeline('sudden_shock_1_6w')}>Sudden shock · 1–6 wk</button>
-        </div>
+        <div className="corridor-label"><span className="eyebrow">Corridor</span><strong>Kenya</strong></div>
         <div className={`source-badge source-${source}`} title={stateError || 'Data source status'}><span className="status-dot" />{sourceName[source]}</div>
       </header>
 
@@ -125,13 +120,12 @@ export default function Home() {
         <aside className="controls-panel panel">
           <div className="panel-heading"><div><div className="eyebrow">Planning inputs</div><h1>Food response</h1></div><span className="cluster-tag">Food</span></div>
           <div className="control-list">
-            <Slider label="Price shock" value={controls.shockDeltaPct} min={-20} max={60} step={1} display={`${controls.shockDeltaPct}%`} onChange={(v) => change('shockDeltaPct', v)} />
+            <Slider label="Crisis severity" value={controls.shockDeltaPct} min={-20} max={60} step={1} display={`${controls.shockDeltaPct}%`} onChange={(v) => change('shockDeltaPct', v)} />
+            <div className="control-description">Changes estimated crisis probability and food demand.</div>
             <Slider label="Storage cost" value={controls.holdingCostMultiplier} min={0.5} max={2} step={0.05} display={`${controls.holdingCostMultiplier.toFixed(2)}×`} onChange={(v) => change('holdingCostMultiplier', v)} />
-            <Slider label="Accepted false alarms" value={controls.falseAlarmTolerance} min={0} max={1} step={0.01} display={`${Math.round(controls.falseAlarmTolerance * 100)}%`} onChange={(v) => change('falseAlarmTolerance', v)} />
-            <Slider label="Oil shock" value={controls.oilShockPct} min={-30} max={80} step={1} display={`${controls.oilShockPct}%`} onChange={(v) => change('oilShockPct', v)} />
           </div>
           <div className="control-foot"><button className="reset-button" onClick={reset}>Start state</button><span>Changes recalculate automatically</span></div>
-          <div className="input-note"><strong>Illustrative inputs</strong><span>Oil range follows backend validation bounds.</span></div>
+          <div className="input-note"><strong>Illustrative inputs</strong><span>District and warehouse values are illustrative.</span></div>
           {stateError && <div className="inline-error" role="status">{stateError}</div>}
         </aside>
 

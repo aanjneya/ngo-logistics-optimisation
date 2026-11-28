@@ -37,9 +37,8 @@ button:focus-visible, input:focus-visible, summary:focus-visible, [role="button"
 .corridor-label strong { font-weight: 600; }
 .disabled-option { padding-left: var(--space-1); color: var(--text-muted); border-left: 1px solid var(--line); }
 .eyebrow { color: var(--text-muted); font-size: var(--font-small); }
-.timeline-switch { display: flex; align-items: center; gap: 4px; margin: 0 auto; padding: 4px; border: 1px solid var(--line); }
-.timeline-switch button, .segmented button { min-height: 32px; padding: 4px 12px; background: transparent; border: 0; color: var(--text-muted); cursor: pointer; transition: background 180ms ease, color 180ms ease; }
-.timeline-switch button.active, .segmented button.active { background: var(--accent-dark); color: var(--text); }
+.segmented button { min-height: 32px; padding: 4px 12px; background: transparent; border: 0; color: var(--text-muted); cursor: pointer; transition: background 180ms ease, color 180ms ease; }
+.segmented button.active { background: var(--accent-dark); color: var(--text); }
 .source-badge { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); white-space: nowrap; font-weight: 600; }
 .source-live { color: var(--accent); }
 .source-backend-mock { color: var(--risk-amber); }
@@ -54,6 +53,7 @@ h1 { margin: 4px 0 0; font-size: var(--font-heading); font-weight: 600; }
 .cluster-tag { padding: 4px 8px; border: 1px solid var(--line); color: var(--accent); }
 .control-list { display: grid; gap: var(--space-3); padding: var(--space-3) 0; }
 .slider-control { display: grid; gap: var(--space-1); }
+.control-description { margin-top: -12px; color: var(--text-muted); }
 .slider-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--font-body); }
 .slider-label output { color: var(--accent); font-weight: 600; }
 input[type="range"] { width: 100%; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; }
@@ -148,6 +148,6 @@ input[type="range"] { width: 100%; height: 22px; margin: 0; accent-color: var(--
   html, body { height: auto; min-height: 100%; overflow: auto; }
   .workspace { grid-template-columns: 240px minmax(0, 1fr); }
   .results-panel { grid-column: 1 / -1; }
-  .topbar { gap: var(--space-1); }.brand { flex-basis: auto; }.timeline-switch { margin-left: auto; }
+  .topbar { gap: var(--space-1); }.brand { flex-basis: auto; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
