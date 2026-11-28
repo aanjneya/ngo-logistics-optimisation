@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { CorridorStateResponse, DistrictDecision, HazardTimeline, OptimizeRequest, OptimizeResponse } from '../../../API_CONTRACT';
+import type { CorridorStateResponse, DistrictDecision, HazardTimeline, OptimizeRequest, OptimizeResponse, WaiverBriefResponse } from '../../../API_CONTRACT';
 import OfflineCorridorMap from '../components/OfflineCorridorMap';
-import { getCorridorState, isRuntimeMock, optimize, type ApiSource } from '../lib/api';
+import { createWaiverBrief, getCorridorState, isRuntimeMock, optimize, type ApiSource } from '../lib/api';
 
 const START: Omit<OptimizeRequest, 'corridor' | 'cluster' | 'timeline'> = {
   shockDeltaPct: 15, holdingCostMultiplier: 1, falseAlarmTolerance: 0.5, oilShockPct: 10,
@@ -30,6 +30,11 @@ export default function Home() {
   const [routeView, setRouteView] = useState<'flexible' | 'earmarked'>('earmarked');
   const [runtimeMock, setRuntimeMock] = useState(false);
   const [calculating, setCalculating] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [briefLoading, setBriefLoading] = useState(false);
+  const [brief, setBrief] = useState<WaiverBriefResponse | null>(null);
+  const [briefError, setBriefError] = useState('');
+  const [briefSource, setBriefSource] = useState<ApiSource>('offline-fallback');
   const sequence = useRef(0);
   const source: ApiSource = stateSource === 'offline-fallback' || planSource === 'offline-fallback'
     ? 'offline-fallback' : stateSource === 'backend-mock' || planSource === 'backend-mock' ? 'backend-mock' : 'live';
@@ -86,6 +91,24 @@ export default function Home() {
     { name: 'Reactive', cost: activeMetrics.reactiveBaselineCostUsd },
   ] : [], [activeMetrics]);
 
+  const openDonorBrief = async () => {
+    if (!state || !activeMetrics) return;
+    setBriefOpen(true);
+    setBrief(null);
+    setBriefError('');
+    setBriefLoading(true);
+    const result = await createWaiverBrief({
+      corridor: state.corridor,
+      earmarkingOpportunityCostChildren: activeMetrics.earmarkingOpportunityCostChildren,
+      earmarkingOpportunityCostUsd: activeMetrics.earmarkingOpportunityCostUsd,
+      savingsToInvestmentRatio: activeMetrics.savingsToInvestmentRatio,
+    });
+    setBrief(result.response.data ?? null);
+    setBriefSource(result.source);
+    setBriefError(result.fallbackReason ?? result.response.error?.message ?? 'The donor letter could not be generated.');
+    setBriefLoading(false);
+  };
+
   return (
     <main className="command-center">
       <header className="topbar">
@@ -123,6 +146,7 @@ export default function Home() {
 
         <aside className="results-panel panel" aria-label="Plan results">
           <div className="results-heading"><div className="eyebrow">Recommended action</div><div className="action-sentence">{plan ? `Pre-position ${(totalKg / 1000).toFixed(0)} t to ${districtCount} districts` : 'Calculating plan'}</div></div>
+          <button className="donor-letter-button" onClick={openDonorBrief} disabled={!activeMetrics} aria-haspopup="dialog">Donor letter</button>
           <section className="impact-number" aria-live="polite"><div className="eyebrow">Extra children reached · simulation</div><div key={activeMetrics?.extraChildrenFed ?? 'loading'} className="big-number">{activeMetrics ? number(activeMetrics.extraChildrenFed) : '—'}</div><div className="impact-caption">Estimated additional children fed</div></section>
           <section className="cost-section"><div className="section-title">Early vs. reactive cost</div><div className="chart-wrap">
             {plan ? <ResponsiveContainer width="100%" height="100%"><BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap={12}>
@@ -134,7 +158,37 @@ export default function Home() {
           <div className="results-foot"><span className={calculating ? 'calc-indicator busy' : 'calc-indicator'} />{calculating ? 'Updating estimate…' : source === 'offline-fallback' ? 'Illustrative offline fallback' : 'Illustrative corridor assumptions'}<span className="unit-note">USD · kg · children</span></div>
         </aside>
       </div>
+      {briefOpen && <DonorLetterModal brief={brief} loading={briefLoading} error={briefError} source={briefSource} onClose={() => setBriefOpen(false)} />}
     </main>
+  );
+}
+
+function DonorLetterModal({ brief, loading, error, source, onClose }: { brief: WaiverBriefResponse | null; loading: boolean; error: string; source: ApiSource; onClose: () => void }) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [copyStatus, setCopyStatus] = useState('');
+  useEffect(() => { closeButton.current?.focus(); }, []);
+  const copy = async () => {
+    if (!brief) return;
+    try {
+      await navigator.clipboard.writeText(`${brief.title}\n\n${brief.summary}\n\n${brief.bodyMarkdown}`);
+      setCopyStatus('Copied');
+    } catch {
+      setCopyStatus('Clipboard access unavailable');
+    }
+  };
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="waiver-dialog" role="dialog" aria-modal="true" aria-labelledby="waiver-title" onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
+        <header className="waiver-header"><div><div className="eyebrow">Generated from current plan</div><h2 id="waiver-title">Donor letter</h2></div><button ref={closeButton} className="modal-close" onClick={onClose} aria-label="Close donor letter">Close</button></header>
+        {loading && <div className="modal-state" role="status">Generating letter…</div>}
+        {!loading && error && !brief && <div className="modal-error" role="alert">{error}</div>}
+        {!loading && brief && <>
+          <div className="waiver-source">{source === 'live' ? 'LIVE' : source === 'backend-mock' ? 'BACKEND MOCK' : 'OFFLINE FALLBACK'}</div>
+          <h3>{brief.title}</h3><p className="waiver-summary">{brief.summary}</p><pre className="waiver-body">{brief.bodyMarkdown}</pre>
+          <footer className="waiver-footer"><span aria-live="polite">{copyStatus}</span><button className="copy-button" onClick={copy}>Copy letter</button></footer>
+        </>}
+      </section>
+    </div>
   );
 }
 

@@ -117,6 +117,22 @@ input[type="range"] { width: 100%; height: 22px; margin: 0; accent-color: var(--
 .details-content dl { display: grid; grid-template-columns: 1fr auto; gap: 6px var(--space-1); margin: 0; }.details-content dd { margin: 0; color: var(--text); }
 .formula, .provenance { margin: var(--space-1) 0 0; }.risk-list { display: grid; gap: 4px; margin-top: var(--space-1); }.risk-list div { display: flex; justify-content: space-between; gap: 8px; }.risk-list div span:last-child { text-align: right; }
 .results-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: var(--space-1); color: var(--text-muted); }.unit-note { margin-left: auto; white-space: nowrap; }.calc-indicator { width: 8px; height: 8px; background: var(--accent); }.calc-indicator.busy { background: var(--risk-amber); }
+.donor-letter-button { width: 100%; min-height: 38px; margin-top: var(--space-1); border: 1px solid var(--accent); background: var(--accent-dark); color: var(--text); cursor: pointer; transition: background 180ms ease; }
+.donor-letter-button:hover:not(:disabled), .copy-button:hover { background: #1b514a; }
+.donor-letter-button:disabled { opacity: .55; cursor: not-allowed; }
+.modal-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: var(--space-3); background: rgb(6 10 10 / 78%); }
+.waiver-dialog { width: min(760px, 100%); max-height: min(82dvh, 820px); display: flex; flex-direction: column; padding: var(--space-3); overflow: hidden; background: var(--surface); border: 1px solid var(--line); }
+.waiver-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.waiver-header h2 { margin: 4px 0 0; font-size: var(--font-heading); }
+.modal-close, .copy-button { min-height: 38px; padding: 4px 12px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+.waiver-dialog h3 { margin: var(--space-2) 0 var(--space-1); font-size: var(--font-body); }
+.waiver-summary { margin: 0; color: var(--text-muted); }
+.waiver-source { align-self: start; margin-top: var(--space-1); padding: 4px 8px; border: 1px solid var(--line); color: var(--accent); }
+.waiver-body { flex: 1 1 auto; min-height: 0; margin: var(--space-2) 0; padding: var(--space-2); overflow: auto; border: 1px solid var(--line); color: var(--text-muted); font: inherit; white-space: pre-wrap; }
+.waiver-footer { display: flex; justify-content: space-between; align-items: center; gap: var(--space-1); color: var(--text-muted); }
+.copy-button { border-color: var(--accent); color: var(--text); }
+.modal-state, .modal-error { margin-top: var(--space-3); padding: var(--space-2); border: 1px solid var(--line); }
+.modal-error { color: var(--risk-red); border-color: var(--risk-red); }
 
 @media (max-height: 800px) {
   .control-list { gap: var(--space-1); padding: var(--space-1) 0; }

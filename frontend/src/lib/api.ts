@@ -7,6 +7,8 @@ import type {
   OptimizeRequest,
   OptimizeResponse,
   RegionCorridorId,
+  WaiverBriefRequest,
+  WaiverBriefResponse,
 } from '../../../API_CONTRACT';
 import { corridorFixture, optimizeFixture } from '../mocks/fixtures';
 
@@ -106,4 +108,32 @@ export async function optimize(
     () => optimizeFixture({ ...requestBody, mock: requestedMock }),
     signal,
   );
+}
+
+/** Waiver text is source-backed by the API; do not synthesize a letter during offline fallback. */
+export async function createWaiverBrief(
+  requestBody: WaiverBriefRequest,
+  signal?: AbortSignal,
+): Promise<ApiResult<WaiverBriefResponse>> {
+  try {
+    const result = await fetch(`${apiBaseUrl}${API_ROUTES.WAIVER_BRIEF}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+      cache: 'no-store',
+      signal,
+    });
+    const payload = (await result.json()) as ApiResponse<WaiverBriefResponse>;
+    if (!result.ok || !payload.ok || payload.data === undefined) {
+      throw new Error(responseError(payload, result.status));
+    }
+    return { response: payload, source: payload.mocked === true ? 'backend-mock' : 'live' };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Unknown network error';
+    return {
+      response: { ok: false, error: { code: 'offline_fallback', message: reason } },
+      source: 'offline-fallback',
+      fallbackReason: reason,
+    };
+  }
 }
