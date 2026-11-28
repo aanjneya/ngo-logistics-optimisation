@@ -1,21 +1,15 @@
-# Demo Script (2–3 Minutes)
+# AegisAid Demo Script
 
-> Write the exact judge demo flow early. Every feature we build should map directly to a beat below — cut anything that doesn't appear in the demo.
+## Three-click demo path (about 45 seconds)
 
-## 1. The Hook (0:00 – 0:30)
-- **Problem**: _TBD_
-- **Opening visual**: _TBD_
+1. Click **Start state**. Point out the source badge and the illustrative-data note; explain that the screen is offline-capable.
+2. Click **Sudden shock · 1–6 wk**. Show the district risk circles and recommended plan update for the faster shock timeline.
+3. Move **Price shock** from +15% to about +45%. Show the updated tonnes, simulated children reached, and early-vs-reactive costs. Then use **Earmarked** as an optional comparison if time allows.
 
-## 2. Live Demo Flow (0:30 – 2:15)
-1. **Step 1**: _User action → what the judges see_
-2. **Step 2**: _Core AI / sponsor API magic moment_
-3. **Step 3**: _Tangible output / impact metric_
+Say that the figures are illustrative until verified source inputs and the production optimizer are connected. The map outlines come from the bundled Natural Earth `world-atlas` package; district and warehouse coordinates and corridor assumptions are illustrative.
 
-## 3. Backup Plan
-- **Layer 1 (Primary)**: Live deployed cloud URL from `main` (no single-laptop/HDMI failure point).
-- **Layer 2 (Wi-Fi / API drop)**: Flip `MOCK_MODE=true` instantly via runtime toggle (`?mock=1` or UI hotkey with subtle `MOCK` indicator badge).
-- **Layer 3 (Total fallback)**: Tag `demo-safe` on the last green `main` commit 60 min before submission + record a 60–90s backup screen recording.
-# AegisAid Demo Script (Step 1 foundation)
+## Recovery
 
-1. Open the single-screen Kenya command center and point out the illustrative-data label and MOCK badge.
-2. Explain that the map and decision controls arrive in the next slice; this skeleton establishes the offline-safe typed data path.
+- If the backend is unavailable, the badge says **OFFLINE FALLBACK** and the UI uses deterministic illustrative fixtures.
+- `?mock=1` requests backend mock mode when the API is reachable.
+- Present the source badge accurately: **LIVE**, **BACKEND MOCK**, or **OFFLINE FALLBACK**.
