@@ -1,216 +1,591 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { CorridorStateResponse, DistrictDecision, HazardTimeline, OptimizeResponse, WaiverBriefResponse } from '../../../API_CONTRACT';
-import { createWaiverBrief, getCorridorState, isRuntimeMock, optimize } from '../lib/api';
-import OfflineCorridorMap from '../components/OfflineCorridorMap';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import {
+  FileCheck2,
+  Globe2,
+  MessageSquare,
+  Pause,
+  Play,
+  SlidersHorizontal,
+  Truck,
+} from 'lucide-react';
+import type {
+  AidCluster,
+  CorridorStateResponse,
+  HazardTimeline,
+  OptimizeResponse,
+  RegionCorridorId,
+  WaiverBriefResponse,
+} from '../../../API_CONTRACT';
+import {
+  createWaiverBrief,
+  fulfillTicket,
+  getCorridorState,
+  isRuntimeMock,
+  optimize,
+  parseTicket,
+} from '../lib/api';
+import type { MapCameraMode } from '../components/CorridorMap';
 import WaiverModal from '../components/WaiverModal';
+import TicketsDrawer from '../components/TicketsDrawer';
 
-const CORRIDOR = 'east_africa_kenya' as const;
-const INITIAL_INPUTS = { shockDeltaPct: 15, holdingCostMultiplier: 1, falseAlarmTolerance: 0.5, oilShockPct: 0 };
-const money = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`;
-const quantity = (value: number) => `${Math.round(value).toLocaleString('en-US')} kg`;
+const CorridorMap = dynamic(() => import('../components/CorridorMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center bg-slate-100 text-xs text-slate-500">
+      Loading map…
+    </div>
+  ),
+});
 
-function actionLabel(decision?: DistrictDecision): string {
-  if (!decision) return 'Waiting for plan';
-  if (decision.action === 'pre_position_grain') return 'Buy now';
-  if (decision.action === 'blocked_no_usable_stock') return 'Blocked: no usable stock';
-  return 'Hold cash';
-}
-
-function actionTone(decision?: DistrictDecision): string {
-  if (decision?.action === 'blocked_no_usable_stock') return 'border-rose-200 bg-rose-50 text-rose-800';
-  if (decision?.action === 'pre_position_grain') return 'border-amber-200 bg-amber-50 text-amber-900';
-  return 'border-stone-200 bg-stone-100 text-stone-700';
-}
+const WEEK_LABELS = ['Today', 'Week +1', 'Week +2', 'Week +3', 'Week +4'];
 
 export default function HomePage() {
+  const [corridor, setCorridor] = useState<RegionCorridorId>('south_asia_up_bihar');
+  const [cameraMode, setCameraMode] = useState<MapCameraMode>('south_asia_up_bihar');
+  const [cluster, setCluster] = useState<AidCluster>('food');
   const [timeline, setTimeline] = useState<HazardTimeline>('slow_drought_2_4m');
-  const [inputs, setInputs] = useState(INITIAL_INPUTS);
+
+  // Time-lapse & optional advanced sliders
+  const [weekIndex, setWeekIndex] = useState<number>(4);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [shockDeltaPct, setShockDeltaPct] = useState<number>(15);
+  const [holdingCostMultiplier, setHoldingCostMultiplier] = useState<number>(1.0);
+  const [falseAlarmTolerance, setFalseAlarmTolerance] = useState<number>(0.5);
+  const [oilShockPct, setOilShockPct] = useState<number>(0);
+  const [showWaiverRoutes, setShowWaiverRoutes] = useState<boolean>(false);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+
+  // API state
   const [corridorState, setCorridorState] = useState<CorridorStateResponse | null>(null);
-  const [plan, setPlan] = useState<OptimizeResponse | null>(null);
-  const [loadedTimeline, setLoadedTimeline] = useState<HazardTimeline | null>(null);
-  const [completedPlanKey, setCompletedPlanKey] = useState('');
-  const [mocked, setMocked] = useState(false);
-  const [activeNgo, setActiveNgo] = useState('Community Nutrition Alliance');
+  const [optData, setOptData] = useState<OptimizeResponse | null>(null);
   const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
-  const [focusedDistrictId, setFocusedDistrictId] = useState<string | null>(null);
-  const [showWaiver, setShowWaiver] = useState(false);
+  const [forceMock] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isRuntimeMock(window.location.search) : false,
+  );
+  const [loading, setLoading] = useState<boolean>(true);
+
+  // Modals / drawers
+  const [showTickets, setShowTickets] = useState<boolean>(false);
+  const [showWaiverModal, setShowWaiverModal] = useState<boolean>(false);
   const [waiverBrief, setWaiverBrief] = useState<WaiverBriefResponse | null>(null);
-  const [waiverLoading, setWaiverLoading] = useState(false);
-  const [runtimeMock, setRuntimeMock] = useState(false);
-  const planKey = JSON.stringify([timeline, inputs]);
-  const stateLoading = loadedTimeline !== timeline;
-  const planLoading = completedPlanKey !== planKey;
+  const [waiverLoading, setWaiverLoading] = useState<boolean>(false);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setRuntimeMock(isRuntimeMock(window.location.search)), 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const refreshCorridor = useCallback(async () => {
+    const res = await getCorridorState(corridor, cluster, timeline, forceMock);
+    if (res.response.data) {
+      setCorridorState(res.response.data);
+      setSelectedDistrictId((prev) =>
+        res.response.data?.districts.some((d) => d.id === prev)
+          ? prev
+          : res.response.data?.districts[0]?.id ?? null,
+      );
+    }
+    setLoading(false);
+  }, [corridor, cluster, timeline, forceMock]);
 
   useEffect(() => {
     let active = true;
-    void getCorridorState(CORRIDOR, 'food', timeline, runtimeMock).then((result) => {
+    getCorridorState(corridor, cluster, timeline, forceMock).then((res) => {
       if (!active) return;
-      setCorridorState(result.response.data ?? null);
-      setActiveNgo((current) => result.response.data?.warehouses.some((warehouse) => warehouse.ngoName === current)
-        ? current : result.response.data?.warehouses[0]?.ngoName ?? '');
-      setSelectedDistrictId((current) => result.response.data?.districts.some((district) => district.id === current)
-        ? current : result.response.data?.districts.find((district) => district.id === 'ke_garissa')?.id ?? result.response.data?.districts[0]?.id ?? null);
-      setMocked((current) => current || result.mocked || result.response.mocked === true);
-      setLoadedTimeline(timeline);
+      if (res.response.data) {
+        setCorridorState(res.response.data);
+        setSelectedDistrictId((prev) =>
+          res.response.data?.districts.some((d) => d.id === prev)
+            ? prev
+            : res.response.data?.districts[0]?.id ?? null,
+        );
+      }
+      setLoading(false);
     });
-    return () => { active = false; };
-  }, [timeline, runtimeMock]);
+    return () => {
+      active = false;
+    };
+  }, [corridor, cluster, timeline, forceMock]);
 
   useEffect(() => {
     let active = true;
-    if (!corridorState) return () => { active = false; };
-    const timer = window.setTimeout(() => {
-      void optimize({ corridor: CORRIDOR, cluster: 'food', timeline, ...inputs, mock: runtimeMock || undefined }, runtimeMock).then((result) => {
-        if (!active) return;
-        setPlan(result.response.data ?? null);
-        setMocked((current) => current || result.mocked || result.response.mocked === true);
-        setCompletedPlanKey(planKey);
+    const effectiveShock = Math.round(-20 + (weekIndex / 4) * (shockDeltaPct + 20));
+    optimize(
+      {
+        corridor,
+        cluster,
+        timeline,
+        shockDeltaPct: effectiveShock,
+        holdingCostMultiplier,
+        falseAlarmTolerance,
+        oilShockPct,
+        mock: forceMock ? true : undefined,
+      },
+      forceMock,
+    ).then((res) => {
+      if (!active) return;
+      if (res.response.data) {
+        setOptData(res.response.data);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    corridor,
+    cluster,
+    timeline,
+    weekIndex,
+    shockDeltaPct,
+    holdingCostMultiplier,
+    falseAlarmTolerance,
+    oilShockPct,
+    forceMock,
+  ]);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      if (timerRef.current) clearInterval(timerRef.current);
+      return;
+    }
+    timerRef.current = setInterval(() => {
+      setWeekIndex((prev) => {
+        if (prev >= 4) {
+          setIsPlaying(false);
+          return 4;
+        }
+        return prev + 1;
       });
-    }, 160);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [corridorState, inputs, timeline, runtimeMock, planKey]);
+    }, 1150);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [isPlaying]);
 
-  const districts = useMemo(() => corridorState?.districts ?? [], [corridorState]);
-  const warehouses = useMemo(() => corridorState?.warehouses ?? [], [corridorState]);
-  const organizationNames = useMemo(() => Array.from(new Set(warehouses.map((warehouse) => warehouse.ngoName))), [warehouses]);
-  const ownWarehouses = useMemo(() => warehouses.filter((warehouse) => warehouse.ngoName === activeNgo), [warehouses, activeNgo]);
-  const partnerWarehouses = useMemo(() => warehouses.filter((warehouse) => warehouse.ngoName !== activeNgo), [warehouses, activeNgo]);
-  const ownStockKg = ownWarehouses.reduce((sum, warehouse) => sum + warehouse.availableKg, 0);
-  const ownCapacityKg = ownWarehouses.reduce((sum, warehouse) => sum + warehouse.capacityKg, 0);
-  const ownStockShare = ownCapacityKg > 0 ? Math.min(100, ownStockKg / ownCapacityKg * 100) : 0;
-  const routes = plan?.routes ?? [];
-  const totalPlannedKg = routes.reduce((sum, route) => sum + route.quantityKg, 0);
-  const activeRouteCount = new Set(routes.map((route) => route.toDistrictId)).size;
-  const selectedDistrict = districts.find((district) => district.id === selectedDistrictId) ?? null;
-  const selectedDecision = plan?.decisions.find((decision) => decision.districtId === selectedDistrictId);
-  const actionCount = plan?.decisions.filter((decision) => decision.action === 'pre_position_grain').length ?? 0;
-  const holdCount = plan?.decisions.filter((decision) => decision.action === 'hold_stage2_cash').length ?? 0;
-  const blockedCount = plan?.decisions.filter((decision) => decision.action === 'blocked_no_usable_stock').length ?? 0;
+  const handlePlayTimelapse = () => {
+    if (isPlaying) {
+      setIsPlaying(false);
+      return;
+    }
+    setCameraMode(corridor);
+    setWeekIndex(0);
+    setIsPlaying(true);
+  };
 
-  const updateInput = (key: keyof typeof INITIAL_INPUTS, value: number) => setInputs((current) => ({ ...current, [key]: value }));
-  const openWaiver = useCallback(async () => {
-    if (!plan) return;
-    setShowWaiver(true);
-    setWaiverBrief(null);
+  const handleOpenWaiver = async () => {
+    setShowWaiverModal(true);
+    setShowWaiverRoutes(true);
+    if (!optData) return;
     setWaiverLoading(true);
-    const result = await createWaiverBrief({
-      corridor: CORRIDOR,
-      earmarkingOpportunityCostChildren: plan.metrics.earmarkingOpportunityCostChildren,
-      earmarkingOpportunityCostUsd: plan.metrics.earmarkingOpportunityCostUsd,
-      savingsToInvestmentRatio: plan.metrics.savingsToInvestmentRatio,
-    }, runtimeMock);
-    setWaiverBrief(result.response.data ?? null);
-    setMocked((current) => current || result.mocked || result.response.mocked === true);
-    setWaiverLoading(false);
-  }, [plan, runtimeMock]);
+    try {
+      const res = await createWaiverBrief(
+        {
+          corridor,
+          earmarkingOpportunityCostChildren: optData.metrics.earmarkingOpportunityCostChildren,
+          earmarkingOpportunityCostUsd: optData.metrics.earmarkingOpportunityCostUsd,
+          savingsToInvestmentRatio: optData.metrics.savingsToInvestmentRatio,
+        },
+        forceMock,
+      );
+      setWaiverBrief(res.response.data ?? null);
+    } finally {
+      setWaiverLoading(false);
+    }
+  };
 
-  const partnerGroups = useMemo(() => partnerWarehouses.reduce<Record<string, typeof warehouses>>((groups, warehouse) => {
-    groups[warehouse.ngoName] = [...(groups[warehouse.ngoName] ?? []), warehouse];
-    return groups;
-  }, {}), [partnerWarehouses]);
+  const handleParseTicket = async (rawText: string) => {
+    await parseTicket({ corridor, rawText }, forceMock);
+    await refreshCorridor();
+  };
+
+  const handleFulfillTicket = async (ticketId: string, warehouseId?: string) => {
+    await fulfillTicket(ticketId, warehouseId, forceMock);
+    await refreshCorridor();
+  };
+
+  const selectedDistrict = useMemo(
+    () => corridorState?.districts.find((d) => d.id === selectedDistrictId) ?? corridorState?.districts[0] ?? null,
+    [corridorState, selectedDistrictId],
+  );
+
+  const selectedDecision = useMemo(
+    () => optData?.decisions.find((d) => d.districtId === selectedDistrict?.id) ?? null,
+    [optData, selectedDistrict],
+  );
+
+  const metrics = optData?.metrics;
+  const activeRouteCount = weekIndex >= 1 ? optData?.routes.length ?? 0 : 0;
 
   return (
-    <main className="flex h-dvh min-h-[640px] flex-col overflow-hidden bg-[#e9e6e1] text-stone-900">
-      <header className="z-20 flex h-16 shrink-0 items-center gap-5 border-b border-stone-300 bg-white px-5">
-        <div className="flex items-center gap-2.5"><span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-500 text-sm font-black text-white">A</span><div><div className="text-base font-bold tracking-tight">AegisAid</div><div className="text-[11px] text-stone-500">Planning workspace for NGOs</div></div></div>
-        <div className="h-8 w-px bg-stone-200" />
-        <label className="flex min-w-0 items-center gap-2 text-xs text-stone-500"><span className="whitespace-nowrap">Demo workspace</span><select aria-label="Select demo NGO" value={activeNgo} onChange={(event) => setActiveNgo(event.target.value)} className="max-w-[260px] truncate rounded-lg border border-stone-300 bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-800 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"><option value="" disabled>Select an NGO</option>{organizationNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-        <div className="ml-auto flex items-center gap-2"><span className="rounded-full border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700">Kenya · Food</span><span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-bold tracking-wide text-amber-900">{mocked || runtimeMock ? 'MOCK DATA' : 'LIVE DATA'}</span></div>
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
+      {/* Clean Minimal Top Bar */}
+      <header className="z-20 flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-sm font-bold text-white">
+            A
+          </div>
+          <span className="text-base font-bold tracking-tight text-slate-900">AegisAid</span>
+        </div>
+
+        {/* Region Switcher */}
+        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setCameraMode('world')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium transition ${
+              cameraMode === 'world' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Globe2 className="h-3.5 w-3.5" />
+            World
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCorridor('south_asia_up_bihar');
+              setCameraMode('south_asia_up_bihar');
+            }}
+            className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+              cameraMode === 'south_asia_up_bihar'
+                ? 'bg-white text-blue-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            North India
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCorridor('east_africa_kenya');
+              setCameraMode('east_africa_kenya');
+            }}
+            className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+              cameraMode === 'east_africa_kenya'
+                ? 'bg-white text-blue-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Kenya
+          </button>
+        </div>
+
+        {/* Right Quick Actions */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowTickets(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            NGO Network ({corridorState?.tickets.length ?? 0})
+          </button>
+        </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[300px_minmax(360px,1fr)_360px] gap-3 p-3 max-[1100px]:grid-cols-[280px_minmax(0,1fr)] max-[1100px]:overflow-y-auto max-[760px]:flex max-[760px]:flex-col max-[760px]:overflow-y-auto">
-        <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-stone-300 bg-white p-4 shadow-sm">
-          <section>
-            <div className="flex items-start justify-between gap-2"><div><div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Your organisation</div><h1 className="mt-1 text-lg font-bold leading-tight">{activeNgo || 'Choose a demo NGO'}</h1></div><span className="shrink-0 rounded-md bg-stone-100 px-2 py-1 text-[10px] font-semibold text-stone-500">DEMO PROFILE</span></div>
-            <p className="mt-2 text-xs leading-relaxed text-stone-600">Review your food stock, test a shock scenario, and see where an early purchase could help.</p>
-          </section>
+      {/* Main 2-Column Minimal Layout (Hero Map + Clean Right Panel) */}
+      <div className="relative flex flex-1 overflow-hidden">
+        {/* Hero Map */}
+        <main className="relative flex-1 bg-slate-200">
+          <CorridorMap
+            cameraMode={cameraMode}
+            corridor={corridor}
+            districts={corridorState?.districts ?? []}
+            warehouses={corridorState?.warehouses ?? []}
+            routes={optData?.routes ?? []}
+            relaxedRoutes={optData?.relaxedRoutes ?? []}
+            decisions={optData?.decisions ?? []}
+            weekIndex={weekIndex}
+            showWaiverRoutes={showWaiverRoutes}
+            selectedDistrictId={selectedDistrictId}
+            onSelectDistrict={(id) => setSelectedDistrictId(id)}
+            onSelectCorridor={(c) => {
+              setCorridor(c);
+              setCameraMode(c);
+            }}
+          />
 
-          <section className="rounded-xl border border-stone-200 bg-stone-50 p-3" aria-label="Your current stock">
-            <div className="flex items-center justify-between text-xs"><span className="font-semibold text-stone-700">Your available food stock</span><span className="text-stone-500">of {quantity(ownCapacityKg)}</span></div>
-            <div className="mt-2 flex items-baseline gap-1"><strong className="text-2xl tracking-tight">{Math.round(ownStockKg / 1000).toLocaleString()}</strong><span className="text-sm text-stone-500">tonnes</span></div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-stone-200"><div className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${ownStockShare}%` }} /></div>
-            <p className="mt-2 text-[11px] text-stone-500">{ownWarehouses.length} listed hub{ownWarehouses.length === 1 ? '' : 's'} · illustrative stock records</p>
-          </section>
+          {/* Clean Floating Legend Pill (Top-Left) */}
+          <div className="pointer-events-none absolute left-4 top-4 z-[400] flex items-center gap-3 rounded-full border border-slate-200 bg-white/95 px-4 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur-xs">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-red-500" /> Critical
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Elevated
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Hold Cash
+            </span>
+            <span className="inline-flex items-center gap-1.5 border-l border-slate-200 pl-3 text-blue-700">
+              <Truck className="h-3.5 w-3.5" /> {activeRouteCount} NGO shipments
+            </span>
+          </div>
 
-          <section>
-            <div className="mb-2 flex items-center justify-between"><h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">Your hubs</h2><span className="text-[11px] text-stone-400">Available / capacity</span></div>
-            {stateLoading && <div className="rounded-lg bg-stone-100 p-3 text-xs text-stone-500">Loading your stock…</div>}
-            {!stateLoading && ownWarehouses.length === 0 && <div className="rounded-lg border border-dashed border-stone-300 p-3 text-xs text-stone-500">No hubs are linked to this demo profile.</div>}
-            <div className="space-y-2">{ownWarehouses.map((warehouse) => <div key={warehouse.id} className="rounded-lg border border-stone-200 p-3"><div className="flex items-start justify-between gap-2"><div><div className="text-sm font-semibold">{warehouse.hubName}</div><div className="mt-0.5 text-[11px] text-stone-500">{warehouse.fundingType === 'earmarked' ? `Earmarked${warehouse.earmarkedDistrictId ? ` for ${districts.find((district) => district.id === warehouse.earmarkedDistrictId)?.name ?? 'a district'}` : ''}` : 'Flexible stock'}</div></div><span className="whitespace-nowrap text-xs font-semibold">{Math.round(warehouse.availableKg / 1000)} t</span></div><div className="mt-2 text-[11px] text-stone-500">{quantity(warehouse.availableKg)} / {quantity(warehouse.capacityKg)}</div></div>)}</div>
-          </section>
+          {/* Sleek Floating Time-Lapse Control Bar (Bottom-Center) */}
+          <div className="absolute bottom-5 left-1/2 z-[400] flex w-[min(92%,560px)] -translate-x-1/2 items-center gap-4 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur-sm">
+            <button
+              type="button"
+              onClick={handlePlayTimelapse}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-600"
+            >
+              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {isPlaying ? 'Pause' : 'Play Time-Lapse'}
+            </button>
 
-          <section className="border-t border-stone-200 pt-3">
-            <div className="flex items-center justify-between"><h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">Plan assumptions</h2><button type="button" onClick={() => setInputs(INITIAL_INPUTS)} className="text-xs font-semibold text-amber-800 hover:text-amber-950">Reset</button></div>
-            <div className="mt-3 space-y-3">
-              <RangeControl label="Crisis severity" value={inputs.shockDeltaPct} min={-20} max={60} step={1} display={`${inputs.shockDeltaPct}%`} onChange={(value) => updateInput('shockDeltaPct', value)} />
-              <RangeControl label="Storage cost" value={inputs.holdingCostMultiplier} min={0.5} max={2} step={0.05} display={`${inputs.holdingCostMultiplier.toFixed(2)}×`} onChange={(value) => updateInput('holdingCostMultiplier', value)} />
+            <div className="flex-1">
+              <div className="mb-1 flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-slate-800">{WEEK_LABELS[weekIndex]}</span>
+                <span className="text-slate-500">4-Week Forecast</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={4}
+                step={1}
+                value={weekIndex}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setWeekIndex(Number(e.target.value));
+                }}
+                className="aegis-slider"
+                aria-label="Forecast week time-lapse"
+              />
             </div>
-            <details className="mt-3 border-t border-stone-200 pt-2"><summary className="cursor-pointer text-xs font-semibold text-stone-600">More assumptions</summary><div className="mt-3 space-y-3"><RangeControl label="Accepted false alarms" value={inputs.falseAlarmTolerance} min={0} max={1} step={0.05} display={`${Math.round(inputs.falseAlarmTolerance * 100)}%`} onChange={(value) => updateInput('falseAlarmTolerance', value)} /><RangeControl label="Oil price scenario" value={inputs.oilShockPct} min={-20} max={50} step={1} display={`${inputs.oilShockPct > 0 ? '+' : ''}${inputs.oilShockPct}%`} onChange={(value) => updateInput('oilShockPct', value)} /></div></details>
-          </section>
 
-          <section className="mt-auto border-t border-stone-200 pt-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">Partner NGOs in this demo</h2>
-            <div className="mt-2 space-y-2">{Object.entries(partnerGroups).map(([name, partnerHubs]) => <button key={name} type="button" onClick={() => setActiveNgo(name)} className="w-full rounded-lg border border-stone-200 px-3 py-2 text-left hover:border-amber-400 hover:bg-amber-50"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">{name}</span><span className="text-[11px] font-semibold text-stone-600">{Math.round(partnerHubs.reduce((sum, hub) => sum + hub.availableKg, 0) / 1000)} t</span></div><div className="mt-1 text-[11px] text-stone-500">{partnerHubs.map((hub) => hub.hubName).join(', ')}</div><div className="mt-1 text-[10px] text-stone-400">Public contact not included in demo data</div></button>)}</div>
-            {Object.keys(partnerGroups).length === 0 && <p className="mt-2 text-xs text-stone-500">Partner profiles appear when corridor data is available.</p>}
-          </section>
-        </aside>
+            <button
+              type="button"
+              onClick={() =>
+                setTimeline((t) => (t === 'slow_drought_2_4m' ? 'sudden_shock_1_6w' : 'slow_drought_2_4m'))
+              }
+              className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+            >
+              {timeline === 'slow_drought_2_4m' ? 'Drought' : 'Flood'}
+            </button>
+          </div>
+        </main>
 
-        <section className="ngo-map-shell relative flex min-h-0 max-[1100px]:min-h-[420px] flex-col overflow-hidden rounded-2xl border border-stone-300 bg-stone-200 shadow-sm" aria-label="Kenya food response corridor map">
-          <div className="pointer-events-none absolute left-3 top-3 z-[400] rounded-xl border border-white/80 bg-white/95 px-3 py-2 shadow-sm"><div className="text-xs font-bold">Kenya food response</div><div className="mt-0.5 text-[11px] text-stone-500">District risk · NGO hubs · schematic routes</div></div>
-          {!stateLoading && districts.length === 0 ? <div className="absolute inset-0 z-[500] grid place-items-center bg-stone-100/90 p-8 text-center"><div><div className="font-semibold">Kenya corridor data is unavailable</div><p className="mt-1 text-sm text-stone-600">Try the illustrative demo mode with <code>?mock=1</code>.</p></div></div> : <OfflineCorridorMap activeNgoName={activeNgo} districts={districts} warehouses={warehouses} routes={routes} decisions={plan?.decisions ?? []} selectedDistrictId={selectedDistrictId} focusedDistrictId={focusedDistrictId} onSelectDistrict={(id) => { setSelectedDistrictId(id); setFocusedDistrictId(null); }} onFocusRoutes={setFocusedDistrictId} />}
-          {stateLoading && <div className="absolute inset-0 z-[500] grid place-items-center bg-stone-100/70 text-sm text-stone-600">Loading the corridor for {activeNgo || 'your organisation'}…</div>}
-          <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-white/80 bg-white/95 px-3 py-2 text-[11px] font-medium text-stone-700 shadow-sm"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-red-500" />Blocked</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-amber-500" />Buy now</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Hold cash</span><span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-3 rounded bg-amber-600" />Your routes</span><span className="inline-flex items-center gap-1.5"><i className="h-0.5 w-3 rounded bg-slate-500" />Partner routes</span><span className="border-l border-stone-300 pl-3 text-stone-500">Illustrative data · routes are schematic</span></div>
-          {planLoading && !stateLoading && <div className="absolute right-3 top-3 z-[400] rounded-lg border border-stone-300 bg-white/95 px-3 py-2 text-xs text-stone-600 shadow-sm">Updating the simulation…</div>}
-        </section>
+        {/* Clean, Uncluttered Right Panel */}
+        <aside className="z-10 flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-slate-200 bg-white p-5">
+          {/* 1. Hero Impact Card */}
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+              Anticipatory Impact
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-3xl font-extrabold text-slate-900">
+                {loading || !metrics ? '—' : `${metrics.savingsToInvestmentRatio.toFixed(2)}×`}
+              </span>
+              <span className="text-xs font-medium text-emerald-700">return per $1</span>
+            </div>
+            <div className="mt-2 text-xs text-slate-700">
+              <strong className="font-mono text-sm text-emerald-800">
+                +{metrics ? metrics.extraChildrenFed.toLocaleString() : '0'}
+              </strong>{' '}
+              extra children fed on same budget
+            </div>
+            <div className="mt-3 flex justify-between border-t border-emerald-200/80 pt-2 text-[11px] text-slate-600">
+              <span>Reactive: ${metrics ? Math.round(metrics.reactiveBaselineCostUsd / 1000) : 0}k</span>
+              <span className="font-semibold text-emerald-800">
+                AegisAid: ${metrics ? Math.round(metrics.totalStochasticCostUsd / 1000) : 0}k
+              </span>
+            </div>
+          </div>
 
-        <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-stone-300 bg-white p-4 shadow-sm">
-          <section>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Corridor simulation</div>
-            <h2 className="mt-1 text-lg font-bold leading-tight">{planLoading && !plan ? 'Preparing your plan…' : totalPlannedKg > 0 ? `Pre-position ${Math.round(totalPlannedKg / 1000)} t to ${activeRouteCount} districts` : 'Hold cash and monitor risk'}</h2>
-            <p className="mt-1 text-xs leading-relaxed text-stone-500">Shared Kenya demo plan using the listed partner stock. This is a simulation, not a purchase order.</p>
-          </section>
+          {/* 2. Selected District Card */}
+          {selectedDistrict && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Selected District
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">{selectedDistrict.name}</h3>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                    selectedDecision?.action === 'pre_position_grain' && weekIndex >= 1
+                      ? 'bg-red-100 text-red-700'
+                      : 'bg-emerald-100 text-emerald-700'
+                  }`}
+                >
+                  {selectedDecision?.action === 'pre_position_grain' && weekIndex >= 1
+                    ? 'Pre-Position'
+                    : 'Hold Cash'}
+                </span>
+              </div>
 
-          <section className="rounded-xl bg-stone-900 p-4 text-white"><div className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">Extra children reached</div><div className="mt-1 text-4xl font-bold tracking-tight">{plan ? Math.round(plan.metrics.extraChildrenFed).toLocaleString('en-US') : '—'}</div><div className="mt-1 text-xs text-stone-300">Simulation estimate · children</div></section>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-lg bg-white p-2 shadow-2xs">
+                  <div className="text-[10px] text-slate-500">Rainfall Anomaly</div>
+                  <div className="font-mono font-bold text-slate-900">
+                    {selectedDistrict.signalBreakdown.rainfallAnomalyPct > 0 ? '+' : ''}
+                    {selectedDistrict.signalBreakdown.rainfallAnomalyPct}%
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white p-2 shadow-2xs">
+                  <div className="text-[10px] text-slate-500">Staple Price Spike</div>
+                  <div className="font-mono font-bold text-amber-700">
+                    ${selectedDistrict.baselineStaplePriceUsdKg.toFixed(2)} → $
+                    {(selectedDistrict.baselineStaplePriceUsdKg * selectedDistrict.shockPriceMultiplier).toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
-          <section className="rounded-xl border border-stone-200 p-3"><div className="flex items-center justify-between"><h3 className="text-xs font-bold">Choose a planning horizon</h3><span className="text-[10px] text-stone-500">Illustrative</span></div><div className="mt-2 grid grid-cols-2 gap-2"><TimelineButton active={timeline === 'slow_drought_2_4m'} onClick={() => setTimeline('slow_drought_2_4m')}>Slow drought · 2–4 mo</TimelineButton><TimelineButton active={timeline === 'sudden_shock_1_6w'} onClick={() => setTimeline('sudden_shock_1_6w')}>Sudden shock · 1–6 wk</TimelineButton></div></section>
+          {/* 3. Compact District List */}
+          <div className="flex-1 space-y-1.5 overflow-y-auto">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Corridor Districts
+            </div>
+            {(optData?.decisions ?? []).map((dec) => {
+              const isPrePos = dec.action === 'pre_position_grain' && weekIndex >= 1;
+              return (
+                <button
+                  key={dec.districtId}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDistrictId(dec.districtId);
+                    setCameraMode(corridor);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                    selectedDistrictId === dec.districtId
+                      ? 'border-blue-300 bg-blue-50/70'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="font-medium text-slate-800">{dec.districtName}</span>
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      isPrePos ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                    }`}
+                  >
+                    {isPrePos ? `${Math.round(dec.prePositionedKg / 1000)}t SHIP` : 'HOLD CASH'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-          <section className="rounded-xl border border-stone-200 p-3"><div className="flex items-center justify-between"><h3 className="text-xs font-bold">Buy early vs. respond later</h3><span className="text-[10px] text-stone-500">USD</span></div><div className="mt-3 space-y-3">{[
-            { label: 'Pre-positioned', value: plan?.metrics.totalStochasticCostUsd ?? 0, color: 'bg-amber-500' },
-            { label: 'Reactive baseline', value: plan?.metrics.reactiveBaselineCostUsd ?? 0, color: 'bg-stone-500' },
-          ].map((bar) => { const maximum = Math.max(plan?.metrics.reactiveBaselineCostUsd ?? 0, plan?.metrics.totalStochasticCostUsd ?? 0, 1); return <div key={bar.label}><div className="mb-1 flex justify-between gap-2 text-[11px]"><span className="text-stone-600">{bar.label}</span><strong>{plan ? money(bar.value) : '—'}</strong></div><div className="h-2 overflow-hidden rounded-full bg-stone-100"><div className={`h-full rounded-full ${bar.color} transition-all duration-200`} style={{ width: `${bar.value / maximum * 100}%` }} /></div></div>; })}</div></section>
+          {/* Clean Footer Actions + Collapsible Advanced Drawer */}
+          <div className="space-y-2 border-t border-slate-200 pt-3">
+            <button
+              type="button"
+              onClick={handleOpenWaiver}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 hover:bg-violet-100"
+            >
+              <FileCheck2 className="h-3.5 w-3.5" />
+              Donor Waiver (+{metrics ? metrics.earmarkingOpportunityCostChildren.toLocaleString() : '0'} kids)
+            </button>
 
-          <section className="grid grid-cols-3 gap-2 text-center"><CountCard label="Buy now" count={actionCount} tone="text-amber-800 bg-amber-50" /><CountCard label="Hold cash" count={holdCount} tone="text-stone-700 bg-stone-100" /><CountCard label="Blocked" count={blockedCount} tone="text-rose-800 bg-rose-50" /></section>
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"
+            >
+              <SlidersHorizontal className="h-3 w-3" />
+              {showAdvanced ? 'Hide Advanced Controls' : 'Advanced Controls & Clusters'}
+            </button>
 
-          <section className="rounded-xl border border-stone-200 p-3"><div className="flex items-center justify-between gap-2"><div><h3 className="text-xs font-bold">Selected district</h3><p className="mt-0.5 text-[11px] text-stone-500">Click a district on the map or choose below</p></div><select value={selectedDistrictId ?? ''} onChange={(event) => setSelectedDistrictId(event.target.value)} className="max-w-36 rounded-md border border-stone-300 bg-white px-2 py-1.5 text-xs font-semibold"><option value="" disabled>Select</option>{districts.map((district) => <option key={district.id} value={district.id}>{district.name}</option>)}</select></div>
-            {selectedDistrict && <div className="mt-3 border-t border-stone-200 pt-3"><div className="flex items-start justify-between gap-2"><div><div className="text-sm font-bold">{selectedDistrict.name}</div><div className="mt-1 text-xs text-stone-500">Risk {Math.round((selectedDecision?.hazardProb ?? selectedDistrict.droughtProb) * 100)}% · trigger p* {Math.round((selectedDecision?.pStar ?? selectedDistrict.costLossThresholdPStar) * 100)}%</div></div><span className={`rounded-full border px-2 py-1 text-[10px] font-bold ${actionTone(selectedDecision)}`}>{actionLabel(selectedDecision)}</span></div><div className="mt-3 grid grid-cols-2 gap-2 text-[11px]"><div className="rounded-lg bg-stone-50 p-2"><div className="text-stone-500">Children at risk</div><strong className="mt-1 block text-sm">{Math.round(selectedDistrict.childrenUnder5AtRisk).toLocaleString()}</strong></div><div className="rounded-lg bg-stone-50 p-2"><div className="text-stone-500">Planned purchase</div><strong className="mt-1 block text-sm">{quantity(selectedDecision?.prePositionedKg ?? 0)}</strong></div></div></div>}
-            {plan && <div className="mt-3 max-h-44 space-y-1 overflow-y-auto border-t border-stone-200 pt-2">{plan.decisions.map((decision) => <button key={decision.districtId} type="button" onClick={() => setSelectedDistrictId(decision.districtId)} className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-stone-50 ${selectedDistrictId === decision.districtId ? 'bg-stone-50' : ''}`}><span className="text-xs font-medium">{decision.districtName}</span><span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${actionTone(decision)}`}>{actionLabel(decision)}</span></button>)}</div>}
-          </section>
-
-          <section className="rounded-xl border border-stone-200 p-3"><div className="flex items-center justify-between"><h3 className="text-xs font-bold">Plan economics</h3><span className="text-[10px] text-stone-500">Simulation · USD</span></div><dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 text-[11px]"><dt className="text-stone-500">Stage 1 spend</dt><dd className="text-right font-semibold">{plan ? money(plan.metrics.stage1SpendUsd) : '—'}</dd><dt className="text-stone-500">Expected Stage 2</dt><dd className="text-right font-semibold">{plan ? money(plan.metrics.expectedStage2RecourseUsd) : '—'}</dd><dt className="text-stone-500">Savings / $1 invested</dt><dd className="text-right font-semibold">{plan ? `$${plan.metrics.savingsToInvestmentRatio.toFixed(2)} / $1` : '—'}</dd><dt className="text-stone-500">Your stock ready</dt><dd className="text-right font-semibold">{quantity(ownStockKg)}</dd></dl><button type="button" onClick={openWaiver} disabled={!plan} className="mt-3 w-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50">Review donor flexibility brief</button></section>
-
-          <section className="mt-auto border-t border-stone-200 pt-2 text-[10px] leading-relaxed text-stone-500"><div>{mocked || runtimeMock ? 'MOCK · NGO names, stock, district inputs, and route assumptions are illustrative.' : 'LIVE · Organisation and corridor values are from the API response.'}</div><div className="mt-1">Partner contact details are not included in the current data.</div></section>
+            {showAdvanced && (
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <div className="flex gap-1">
+                  {(['food', 'medicine', 'hygiene'] as AidCluster[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCluster(c)}
+                      className={`flex-1 rounded-lg py-1 text-[10px] font-semibold uppercase ${
+                        cluster === c ? 'bg-blue-700 text-white' : 'bg-white text-slate-600 border border-slate-200'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600">
+                    <span>Shock Severity</span>
+                    <span className="font-mono">+{shockDeltaPct}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-25}
+                    max={60}
+                    step={5}
+                    value={shockDeltaPct}
+                    onChange={(e) => setShockDeltaPct(Number(e.target.value))}
+                    className="aegis-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600">
+                    <span>Spoilage Cost (hⱼ)</span>
+                    <span className="font-mono">{holdingCostMultiplier.toFixed(1)}×</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={2.5}
+                    step={0.1}
+                    value={holdingCostMultiplier}
+                    onChange={(e) => setHoldingCostMultiplier(Number(e.target.value))}
+                    className="aegis-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600">
+                    <span>False-Alarm Tolerance</span>
+                    <span className="font-mono">{Math.round(falseAlarmTolerance * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.1}
+                    value={falseAlarmTolerance}
+                    onChange={(e) => setFalseAlarmTolerance(Number(e.target.value))}
+                    className="aegis-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600">
+                    <span>Brent Oil Shock</span>
+                    <span className="font-mono">{oilShockPct >= 0 ? `+${oilShockPct}%` : `${oilShockPct}%`}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-20}
+                    max={50}
+                    step={5}
+                    value={oilShockPct}
+                    onChange={(e) => setOilShockPct(Number(e.target.value))}
+                    className="aegis-slider"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
         </aside>
       </div>
-      {showWaiver && <WaiverModal brief={waiverBrief} loading={waiverLoading} onClose={() => setShowWaiver(false)} />}
-    </main>
+
+      {showWaiverModal && (
+        <WaiverModal
+          brief={waiverBrief}
+          loading={waiverLoading}
+          onClose={() => setShowWaiverModal(false)}
+        />
+      )}
+
+      {showTickets && (
+        <TicketsDrawer
+          corridor={corridor}
+          tickets={corridorState?.tickets ?? []}
+          warehouses={corridorState?.warehouses ?? []}
+          onClose={() => setShowTickets(false)}
+          onParseTicket={handleParseTicket}
+          onFulfillTicket={handleFulfillTicket}
+        />
+      )}
+    </div>
   );
-}
-
-function RangeControl({ label, value, min, max, step, display, onChange }: { label: string; value: number; min: number; max: number; step: number; display: string; onChange: (value: number) => void }) {
-  return <label className="block"><span className="flex items-center justify-between text-xs font-medium text-stone-700"><span>{label}</span><output className="font-semibold text-amber-800">{display}</output></span><input className="aegis-slider mt-1 w-full" type="range" min={min} max={max} step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} /><span className="mt-0.5 flex justify-between text-[10px] text-stone-400"><span>{min}</span><span>{max}</span></span></label>;
-}
-
-function TimelineButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" onClick={onClick} className={`rounded-lg border px-2 py-2 text-left text-[10px] font-semibold leading-tight transition ${active ? 'border-amber-400 bg-amber-50 text-amber-950' : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'}`}>{children}</button>;
-}
-
-function CountCard({ label, count, tone }: { label: string; count: number; tone: string }) {
-  return <div className={`rounded-xl px-2 py-2 ${tone}`}><div className="text-lg font-bold">{count}</div><div className="text-[10px] font-semibold">{label}</div></div>;
 }

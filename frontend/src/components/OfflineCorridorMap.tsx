@@ -6,7 +6,7 @@ import type { Topology } from 'topojson-specification';
 import worldTopology from 'world-atlas/countries-50m.json';
 import type { District, DistrictDecision, DispatchRoute, Warehouse } from '../../../API_CONTRACT';
 
-const VIEW = { width: 700, height: 660, minLon: 33.5, maxLon: 42, minLat: -4.8, maxLat: 5.2 };
+const VIEW = { width: 1000, height: 660, minLon: 33.5, maxLon: 42, minLat: -4.8, maxLat: 5.2 };
 const NEIGHBOURS = new Set(['231', '706', '728', '800', '834']);
 const countries = feature(
   worldTopology as unknown as Topology,
@@ -17,7 +17,7 @@ const neighbours = countries.features.filter((country) => NEIGHBOURS.has(String(
 
 function project(lon: number, lat: number): [number, number] {
   return [
-    70 + ((lon - VIEW.minLon) / (VIEW.maxLon - VIEW.minLon)) * 560,
+    220 + ((lon - VIEW.minLon) / (VIEW.maxLon - VIEW.minLon)) * 560,
     92 + ((VIEW.maxLat - lat) / (VIEW.maxLat - VIEW.minLat)) * 450,
   ];
 }
@@ -49,7 +49,6 @@ function stateColor(action?: DistrictDecision['action']): string {
 }
 
 type Props = {
-  activeNgoName: string;
   districts: District[];
   warehouses: Warehouse[];
   routes: DispatchRoute[];
@@ -106,7 +105,7 @@ function routePath(route: DispatchRoute, district: District, warehouse: Warehous
   return { d: `M${sx},${sy} C${sx + bend},${sy + dy * 0.34} ${ex - bend},${ey - dy * 0.34} ${ex},${ey}`, width: 1.5 + Math.sqrt(maxKg / 100000) * 2.2 };
 }
 
-export default function OfflineCorridorMap({ activeNgoName, districts, warehouses, routes, decisions, selectedDistrictId, focusedDistrictId, onSelectDistrict, onFocusRoutes }: Props) {
+export default function OfflineCorridorMap({ districts, warehouses, routes, decisions, selectedDistrictId, focusedDistrictId, onSelectDistrict, onFocusRoutes }: Props) {
   const selectedId = selectedDistrictId ?? districts.find((district) => district.id === 'ke_garissa')?.id ?? null;
   const selectedDistrict = districts.find((district) => district.id === selectedId);
   const selectedDecision = decisions.find((decision) => decision.districtId === selectedId);
@@ -150,8 +149,7 @@ export default function OfflineCorridorMap({ activeNgoName, districts, warehouse
           if (!district || !warehouse) return null;
           const curve = routePath(route, district, warehouse);
           const hiddenByFocus = focusedDistrictId && route.toDistrictId !== focusedDistrictId;
-          const isOwnRoute = warehouse.ngoName === activeNgoName;
-          return <path key={`${route.fromWarehouseId}-${route.toDistrictId}-${index}`} d={curve.d} className={`route-line ${isOwnRoute ? 'route-own' : 'route-partner'} ${route.fundingType === 'earmarked' ? 'route-earmarked' : ''}`} strokeWidth={curve.width * (route.quantityKg / maxQuantity) ** 0.18} opacity={hiddenByFocus ? 0.12 : isOwnRoute ? 0.92 : 0.48} filter="url(#route-glow)" aria-label={`${isOwnRoute ? 'Your' : 'Partner'} NGO route from ${route.fromHubName} to ${route.toDistrictName}, ${Math.round(route.quantityKg).toLocaleString('en-US')} kilograms`} />;
+          return <path key={`${route.fromWarehouseId}-${route.toDistrictId}-${index}`} d={curve.d} className={`route-line ${route.fundingType === 'earmarked' ? 'route-earmarked' : ''}`} strokeWidth={curve.width * (route.quantityKg / maxQuantity) ** 0.18} opacity={hiddenByFocus ? 0.12 : 0.8} filter="url(#route-glow)" aria-label={`${route.fromHubName} to ${route.toDistrictName}, ${Math.round(route.quantityKg).toLocaleString('en-US')} kilograms`} />;
         })}
 
         {selectedDistrict && <g className="popup-leader"><path d={`M${selectedX + (selectedX > 575 ? 16 : -16)},${selectedY - 3} L${selectedX + (selectedX > 575 ? -10 : 10)},${selectedY - 23} L${selectedX > 575 ? popupX + 204 : popupX},${popupY + 46}`} /></g>}
@@ -161,14 +159,14 @@ export default function OfflineCorridorMap({ activeNgoName, districts, warehouse
             <IsoTile color={stateColor(item.decision?.action)} selected={item.id === selectedId} />
           </g>
         ) : (
-          <g key={item.id} transform={`translate(${item.x} ${item.y})`} className={`warehouse-marker ${item.warehouse.fundingType} ${item.warehouse.ngoName === activeNgoName ? 'own-hub' : 'partner-hub'}`} aria-label={`${item.warehouse.hubName}, ${item.warehouse.fundingType} warehouse, ${item.warehouse.ngoName === activeNgoName ? 'your NGO' : 'partner NGO'}`}><IsoBuilding warehouse={item.warehouse} /></g>
+          <g key={item.id} transform={`translate(${item.x} ${item.y})`} className="warehouse-marker" aria-label={`${item.warehouse.hubName}, ${item.warehouse.fundingType} warehouse`}><IsoBuilding warehouse={item.warehouse} /></g>
         ))}
 
         {objects.map((item) => <g key={`label-${item.id}`} className="object-label" transform={`translate(${item.x} ${item.y + labelOffset(item)})`}><rect x={-Math.max(23, item.label.length * 3.1)} y="-2" width={Math.max(46, item.label.length * 6.2)} height="17" rx="5" /><text textAnchor="middle" y="10">{item.label}</text></g>)}
 
         {selectedDistrict && selectedDecision && <foreignObject x={popupX} y={popupY} width="208" height="132" className="district-popup-fo"><div className="district-popup"><div className="popup-heading"><strong>{selectedDistrict.name}</strong><span className={`popup-state ${selectedDecision.action === 'blocked_no_usable_stock' ? 'blocked' : ''}`}>{actionLabel(selectedDecision.action)}</span></div><div className="popup-risk-label">Risk {Math.round(risk * 100)}% <span>Trigger {Math.round(trigger * 100)}%</span></div><div className="risk-track"><i style={{ width: `${Math.max(0, Math.min(100, risk * 100))}%` }} /><b style={{ left: `${Math.max(0, Math.min(100, trigger * 100))}%` }} /></div><button type="button" className="popup-action" onClick={() => onFocusRoutes(focusedDistrictId === selectedDistrict.id ? null : selectedDistrict.id)}>{focusedDistrictId === selectedDistrict.id ? 'Show all routes' : 'Focus routes'}</button></div></foreignObject>}
       </svg>
-      <div className="map-legend" aria-label="Map legend"><span><i className="risk-medium" /> Buy now</span><span><i className="risk-high" /> Blocked</span><span><i className="risk-hold" /> Hold cash</span><span><i className="warehouse-key flexible-key" /> Flexible hub</span><span><i className="warehouse-key earmarked-key" /> Earmarked hub</span><span><i className="route-own-key" /> Your route</span><span><i className="route-partner-key" /> Partner route</span><span className="size-key">Illustrative data · routes schematic · width = kg</span></div>
+      <div className="map-legend" aria-label="Map legend"><span><i className="risk-medium" /> Buy now</span><span><i className="risk-high" /> Blocked</span><span><i className="risk-hold" /> Hold cash</span><span><i className="warehouse-key flexible-key" /> Flexible</span><span><i className="warehouse-key earmarked-key" /> Earmarked</span><span className="size-key">Illustrative data · Routes schematic · width = kg</span></div>
     </div>
   );
 }
