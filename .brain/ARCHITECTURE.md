@@ -9,8 +9,8 @@
 
 1. **Signal Ingestion (`backend/signals/`)**: Pulls Open-Meteo rainfall/flood anomalies, EIA/FRED Brent Crude (`DCOILBRENTEU`), local FX, and pre-filtered WFP HDX food price snapshots into a unified district risk state (`slow_drought_2_4m` vs. `sudden_shock_1_6w`).
 2. **Two-Stage Stochastic LP Solver (`backend/solver/`)**: Deterministic-equivalent `scipy.optimize.linprog` balancing Stage 1 pre-positioning against Stage 2 shock surge/deprivation and false-alarm holding cost ($h_j$), holding cash when $p_j < p^*$. Runs twice (`Earmarked` vs. `Flexible`) to compute **Earmarking Opportunity Cost**.
-3. **Need-Ticket & WhatsApp Loop (`backend/tickets/`)**: Parses field WhatsApp/SMS messages into Need Tickets, auto-matches to optimal surplus hubs, and generates `wa.me` handoff links.
-4. **Command Center UI (`frontend/`)**: Next.js + MapLibre/Leaflet dark-mode tactical map, interactive Shock / $h_j$ / False-Alarm sliders, Auditable ROI HUD, 1-Click Donor Waiver Brief, and WhatsApp intake/handoff drawer.
+3. **Partner Coordination (`backend/tickets/`)**: Ticket endpoints remain in the shared contract, but the current frontend does not simulate message parsing or handoffs. The contract has no verified NGO phone/contact field; a future contact flow needs real published details and a contract update.
+4. **NGO Workspace UI (`frontend/`)**: Next.js workspace selected by NGO profile, with that NGO's stock and dispatches emphasized beside partner stock and a clearly labeled corridor-wide simulation.
 
 ## Tech Stack
 
@@ -38,5 +38,5 @@
 - `GET /api/health` → `{ status, mockMode, timestamp }`
 - `GET /api/corridor/state?corridor=...&cluster=...&timeline=...&mock=1` → Districts, Warehouses, Need Tickets, Signal Provenance
 - `POST /api/optimize` → Runs Two-Stage Stochastic LP twice (`Earmarked` vs. `Flexible`) and returns dispatch routes, $p^*$ decisions, auditable ROI, and Earmarking Opportunity Cost
-- `POST /api/tickets/parse` & `POST /api/tickets/:id/fulfill` → AI/regex WhatsApp intake parsing, auto-matching, `wa.me` URL, and map state update
+- `POST /api/tickets/parse` & `POST /api/tickets/:id/fulfill` → Retained in the shared contract; the current NGO workspace does not call these endpoints.
 - `POST /api/brief/waiver` → Generates 1-Click Donor Flexibility Waiver Brief with exact LP delta & BCG/PwC/FAO/WFP citations
