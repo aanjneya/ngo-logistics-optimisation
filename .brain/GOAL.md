@@ -16,9 +16,9 @@
 ## 1. Core Goal (What We Are Building)
 
 - **Problem**: Tier-2 and regional child-nutrition/humanitarian NGOs lack access to WFP's internal enterprise tools (Palantir DOTS, Optimus, HungerMap LIVE). They operate reactively and in silos—procuring aid *after* droughts, floods, or fuel/FX shocks spike staple prices—while earmarked donor restrictions block cross-NGO reallocation, causing overlapping coverage in some districts and severe child-hunger shortages in others.
-- **Solution (1–2 sentences)**: A lightweight, open-data anticipatory logistics platform ("Palantir for Tier-2 NGOs") that fuses Open-Meteo hazard signals, EIA/FRED Brent Crude (`DCOILBRENTEU`), local FX, and WFP HDX staple prices into a **Two-Stage Stochastic LP** with Cost-Loss triggers ($p^*$) to optimize aid pre-positioning, quantify Earmarking Opportunity Cost, and coordinate inter-NGO Need Tickets via WhatsApp.
+- **Solution (1–2 sentences)**: A lightweight, open-data anticipatory logistics platform ("Palantir for Tier-2 NGOs") that fuses hazard and market signals into a **Two-Stage Stochastic LP** with Cost-Loss triggers ($p^*$) to optimize each NGO's own stock and routes, quantify Earmarking Opportunity Cost, and coordinate with partner NGOs through their published contact details.
 - **Target User**: Apolitical Tier-2 and regional humanitarian, child-nutrition, and disaster-relief NGOs operating without internal operations research teams or proprietary enterprise licenses.
-- **Why It Wins (Judge Hook)**: Speaks IMC's quant-optimization DNA (two-stage stochastic LP, $p^*$ break-even triggers, bounded oil/FX freight pass-through, auditable HDX + BCG/PwC/FAO/WFP ROI) while delivering an undeniable human story and zero-friction WhatsApp field coordination.
+- **Why It Wins (Judge Hook)**: Speaks IMC's quant-optimization DNA (two-stage stochastic LP, $p^*$ break-even triggers, bounded freight pass-through, auditable inputs and costs) while showing a practical planning workflow from a regional NGO's own perspective.
 
 ## 2. Must-Have Scope (For the Demo)
 
@@ -26,7 +26,7 @@
 2. **Two-Stage Stochastic LP + Cost-Loss Trigger ($p^*$)**: Deterministic-equivalent `scipy.optimize.linprog` balancing Stage 1 pre-positioning vs. Stage 2 shock surge/deprivation & false-alarm holding cost ($h_j$), holding cash when $p_j < p^*$. Interactive sliders for Shock, Holding Cost ($h_j$), False-Alarm Tolerance, and **Slow-Onset Drought (2–4 mo)** vs. **Sudden-Onset Shock (1–6 wk)** timeline mode.
 3. **Real Economic Signal Engine**: EIA/FRED Brent Crude (`DCOILBRENTEU`) + HDX FX → distance-scaled truck freight ($t_{ij}$) + bounded $\approx 0.25$ elasticity (1–2 mo lag) commodity pass-through, backed by `MOCK_MODE=true` cached real responses.
 4. **Earmarking Opportunity Cost + Auditable ROI + Donor Waiver Brief**: Dual LP run (`Earmarked` vs. `Flexible`) quantifying extra children reachable if geographic restrictions lift, grounded in observed WFP HDX price spikes + published BCG/PwC/FAO/WFP benchmarks.
-5. **Inter-NGO Need-Ticket & WhatsApp Handoff Loop**: Need tickets (dashboard or AI-parsed WhatsApp/SMS) auto-matched to surplus NGOs with 1-click `wa.me` handoff + live demo preview.
+5. **Inter-NGO Need-Ticket & Published Contact Loop**: Match needs to partner NGO stock and show verified published contact details when available. Do not simulate WhatsApp intake or invent contact information.
 
 ## 3. Explicit Non-Goals (Do NOT Build)
 
