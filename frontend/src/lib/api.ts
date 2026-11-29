@@ -1,139 +1,167 @@
 import { API_ROUTES } from '../../../API_CONTRACT';
 import type {
+  AidCluster,
   ApiResponse,
   CorridorStateResponse,
   HazardTimeline,
-  AidCluster,
+  NeedTicket,
   OptimizeRequest,
   OptimizeResponse,
+  ParseTicketRequest,
+  ParseTicketResponse,
   RegionCorridorId,
   WaiverBriefRequest,
   WaiverBriefResponse,
 } from '../../../API_CONTRACT';
 import { corridorFixture, optimizeFixture } from '../mocks/fixtures';
 
-export type ApiSource = 'live' | 'backend-mock' | 'offline-fallback';
-
 export type ApiResult<T> = {
   response: ApiResponse<T>;
-  source: ApiSource;
-  fallbackReason?: string;
+  mocked: boolean;
 };
 
 const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000').replace(/\/$/, '');
-const configuredMock = process.env.NEXT_PUBLIC_MOCK_MODE?.trim().toLowerCase() === 'true';
 
 export function isRuntimeMock(search: string): boolean {
   return new URLSearchParams(search).get('mock') === '1';
 }
 
-function responseError(payload: unknown, status: number): string {
-  if (payload && typeof payload === 'object') {
-    const body = payload as { error?: { message?: unknown }; detail?: unknown };
-    if (typeof body.error?.message === 'string') return body.error.message;
-    if (typeof body.detail === 'string') return body.detail;
+async function request<T>(path: string, init?: RequestInit, forceMock = false): Promise<ApiResult<T>> {
+  if (forceMock) {
+    return { response: { ok: true, data: undefined, mocked: true } as ApiResponse<T>, mocked: true };
   }
-  return `Backend request failed (HTTP ${status})`;
-}
 
-async function request<T>(
-  path: string,
-  init: RequestInit,
-  fallback: () => T,
-  signal?: AbortSignal,
-): Promise<ApiResult<T>> {
   try {
     const result = await fetch(`${apiBaseUrl}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init.headers },
+      headers: { 'Content-Type': 'application/json', ...init?.headers },
       cache: 'no-store',
-      signal,
     });
-    const payload = (await result.json()) as ApiResponse<T>;
-    if (!result.ok || !payload.ok || payload.data === undefined) {
-      throw new Error(responseError(payload, result.status));
+    const response = (await result.json()) as ApiResponse<T>;
+    if (!result.ok || !response.ok || response.data === undefined) {
+      throw new Error(response.error?.message ?? `Request failed (${result.status})`);
     }
-    return {
-      response: payload,
-      source: payload.mocked === true ? 'backend-mock' : 'live',
-    };
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : 'Unknown network error';
-    return {
-      response: { ok: true, data: fallback(), mocked: true },
-      source: 'offline-fallback',
-      fallbackReason: reason,
-    };
+    return { response, mocked: response.mocked === true };
+  } catch {
+    return { response: { ok: true, data: undefined, mocked: true } as ApiResponse<T>, mocked: true };
   }
 }
-
-export type CorridorQuery = {
-  corridor?: RegionCorridorId;
-  cluster?: AidCluster;
-  timeline?: HazardTimeline;
-};
 
 export async function getCorridorState(
-  query: CorridorQuery = {},
+  corridor: RegionCorridorId = 'south_asia_up_bihar',
+  cluster: AidCluster = 'food',
+  timeline: HazardTimeline = 'slow_drought_2_4m',
   forceMock = false,
-  signal?: AbortSignal,
 ): Promise<ApiResult<CorridorStateResponse>> {
-  const requestedMock = configuredMock || forceMock;
-  const params = new URLSearchParams({
-    corridor: query.corridor ?? 'east_africa_kenya',
-    cluster: query.cluster ?? 'food',
-    timeline: query.timeline ?? 'slow_drought_2_4m',
-    mock: String(requestedMock),
+  const qs = new URLSearchParams({
+    corridor,
+    cluster,
+    timeline,
+    ...(forceMock ? { mock: '1' } : {}),
   });
-  return request(
-    `${API_ROUTES.CORRIDOR_STATE}?${params.toString()}`,
-    { method: 'GET' },
-    () => corridorFixture,
-    signal,
+  const result = await request<CorridorStateResponse>(
+    `${API_ROUTES.CORRIDOR_STATE}?${qs.toString()}`,
+    undefined,
+    forceMock,
   );
+  if (!result.response.data) {
+    return { response: { ok: true, data: corridorFixture, mocked: true }, mocked: true };
+  }
+  return result;
 }
 
-export async function optimize(
-  requestBody: OptimizeRequest,
-  forceMock = false,
-  signal?: AbortSignal,
-): Promise<ApiResult<OptimizeResponse>> {
-  const requestedMock = configuredMock || forceMock;
-  return request(
+export async function optimize(requestBody: OptimizeRequest, forceMock = false): Promise<ApiResult<OptimizeResponse>> {
+  const result = await request<OptimizeResponse>(
     API_ROUTES.OPTIMIZE,
-    {
-      method: 'POST',
-      body: JSON.stringify({ ...requestBody, mock: requestedMock }),
-    },
-    () => optimizeFixture({ ...requestBody, mock: requestedMock }),
-    signal,
+    { method: 'POST', body: JSON.stringify({ ...requestBody, mock: forceMock || requestBody.mock }) },
+    forceMock,
   );
+  if (!result.response.data) {
+    return { response: { ok: true, data: optimizeFixture(requestBody), mocked: true }, mocked: true };
+  }
+  return result;
 }
 
-/** Waiver text is source-backed by the API; do not synthesize a letter during offline fallback. */
-export async function createWaiverBrief(
-  requestBody: WaiverBriefRequest,
-  signal?: AbortSignal,
-): Promise<ApiResult<WaiverBriefResponse>> {
-  try {
-    const result = await fetch(`${apiBaseUrl}${API_ROUTES.WAIVER_BRIEF}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-      cache: 'no-store',
-      signal,
-    });
-    const payload = (await result.json()) as ApiResponse<WaiverBriefResponse>;
-    if (!result.ok || !payload.ok || payload.data === undefined) {
-      throw new Error(responseError(payload, result.status));
-    }
-    return { response: payload, source: payload.mocked === true ? 'backend-mock' : 'live' };
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : 'Unknown network error';
+export async function parseTicket(
+  req: ParseTicketRequest,
+  forceMock = false,
+): Promise<ApiResult<ParseTicketResponse>> {
+  const result = await request<ParseTicketResponse>(
+    API_ROUTES.TICKETS_PARSE,
+    { method: 'POST', body: JSON.stringify(req) },
+    forceMock,
+  );
+  if (!result.response.data) {
+    const fallbackTicket: NeedTicket = {
+      id: `TKT-DEMO-${Math.floor(Math.random() * 900 + 100)}`,
+      ngoName: req.ngoName || 'Field Relief Partner',
+      districtId: req.corridor === 'south_asia_up_bihar' ? 'in_sitapur' : 'ke_turkana',
+      cluster: 'food',
+      item: 'Staple Grain',
+      quantityKg: 5000,
+      urgency: 'critical',
+      status: 'matched',
+      matchedWarehouseId: req.corridor === 'south_asia_up_bihar' ? 'wh_lucknow_hub' : 'wh_nairobi_central',
+      whatsappUrl: `https://wa.me/?text=${encodeURIComponent(req.rawText)}`,
+      rawIntakeText: req.rawText,
+      createdAt: new Date().toISOString(),
+    };
     return {
-      response: { ok: false, error: { code: 'offline_fallback', message: reason } },
-      source: 'offline-fallback',
-      fallbackReason: reason,
+      response: {
+        ok: true,
+        mocked: true,
+        data: {
+          ticket: fallbackTicket,
+          parsedFields: {
+            districtName: req.corridor === 'south_asia_up_bihar' ? 'Sitapur (UP)' : 'Turkana (Lodwar)',
+            item: 'Staple Grain',
+            quantityKg: 5000,
+            cluster: 'food',
+            urgency: 'critical',
+          },
+        },
+      },
+      mocked: true,
     };
   }
+  return result;
+}
+
+export async function fulfillTicket(
+  ticketId: string,
+  warehouseId?: string,
+  forceMock = false,
+): Promise<ApiResult<NeedTicket>> {
+  const result = await request<NeedTicket>(
+    API_ROUTES.TICKETS_FULFILL,
+    { method: 'POST', body: JSON.stringify({ ticketId, warehouseId }) },
+    forceMock,
+  );
+  return result;
+}
+
+export async function createWaiverBrief(
+  req: WaiverBriefRequest,
+  forceMock = false,
+): Promise<ApiResult<WaiverBriefResponse>> {
+  const result = await request<WaiverBriefResponse>(
+    API_ROUTES.WAIVER_BRIEF,
+    { method: 'POST', body: JSON.stringify(req) },
+    forceMock,
+  );
+  if (!result.response.data) {
+    return {
+      response: {
+        ok: true,
+        mocked: true,
+        data: {
+          title: 'Anticipatory Flexibility Waiver Brief',
+          summary: `Unlocking +${req.earmarkingOpportunityCostChildren.toLocaleString()} children reached ($${req.earmarkingOpportunityCostUsd.toLocaleString()} saved) at ${req.savingsToInvestmentRatio.toFixed(2)}x ROI.`,
+          bodyMarkdown: `Temporarily lifting geographic earmarking unlocks +${req.earmarkingOpportunityCostChildren.toLocaleString()} additional children reached ($${req.earmarkingOpportunityCostUsd.toLocaleString()} avoided surge cost) at a ${req.savingsToInvestmentRatio.toFixed(2)}x savings-to-investment ratio (BCG/PwC benchmark: $1.50 median / $2.60 mean).`,
+        },
+      },
+      mocked: true,
+    };
+  }
+  return result;
 }

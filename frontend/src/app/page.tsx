@@ -1,190 +1,591 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { CorridorStateResponse, DistrictDecision, HazardTimeline, OptimizeRequest, OptimizeResponse, WaiverBriefResponse } from '../../../API_CONTRACT';
-import OfflineCorridorMap from '../components/OfflineCorridorMap';
-import { createWaiverBrief, getCorridorState, isRuntimeMock, optimize, type ApiSource } from '../lib/api';
+import dynamic from 'next/dynamic';
+import {
+  FileCheck2,
+  Globe2,
+  MessageSquare,
+  Pause,
+  Play,
+  SlidersHorizontal,
+  Truck,
+} from 'lucide-react';
+import type {
+  AidCluster,
+  CorridorStateResponse,
+  HazardTimeline,
+  OptimizeResponse,
+  RegionCorridorId,
+  WaiverBriefResponse,
+} from '../../../API_CONTRACT';
+import {
+  createWaiverBrief,
+  fulfillTicket,
+  getCorridorState,
+  isRuntimeMock,
+  optimize,
+  parseTicket,
+} from '../lib/api';
+import type { MapCameraMode } from '../components/CorridorMap';
+import WaiverModal from '../components/WaiverModal';
+import TicketsDrawer from '../components/TicketsDrawer';
 
-const START: Omit<OptimizeRequest, 'corridor' | 'cluster' | 'timeline'> = {
-  shockDeltaPct: 15, holdingCostMultiplier: 1, falseAlarmTolerance: 0.5, oilShockPct: 10,
-};
-const DEMO_TIMELINE: HazardTimeline = 'slow_drought_2_4m';
-const money = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`;
-const number = (value: number) => Math.round(value).toLocaleString('en-US');
-const sourceName: Record<ApiSource, string> = { live: 'LIVE', 'backend-mock': 'BACKEND MOCK', 'offline-fallback': 'OFFLINE FALLBACK' };
-function actionLabel(action?: DistrictDecision['action']): string {
-  if (action === 'pre_position_grain') return 'Buy now';
-  if (action === 'blocked_no_usable_stock') return 'Blocked: no usable stock';
-  return 'Hold cash';
-}
+const CorridorMap = dynamic(() => import('../components/CorridorMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center bg-slate-100 text-xs text-slate-500">
+      Loading map…
+    </div>
+  ),
+});
 
-export default function Home() {
-  const [controls, setControls] = useState(START);
-  const [state, setState] = useState<CorridorStateResponse | null>(null);
-  const [plan, setPlan] = useState<OptimizeResponse | null>(null);
-  const [stateSource, setStateSource] = useState<ApiSource>('offline-fallback');
-  const [planSource, setPlanSource] = useState<ApiSource>('offline-fallback');
-  const [stateError, setStateError] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [focusedDistrictId, setFocusedDistrictId] = useState<string | null>(null);
-  const [routeView, setRouteView] = useState<'flexible' | 'earmarked'>('earmarked');
-  const [runtimeMock, setRuntimeMock] = useState(false);
-  const [calculating, setCalculating] = useState(false);
-  const [briefOpen, setBriefOpen] = useState(false);
-  const [briefLoading, setBriefLoading] = useState(false);
-  const [brief, setBrief] = useState<WaiverBriefResponse | null>(null);
-  const [briefError, setBriefError] = useState('');
-  const [briefSource, setBriefSource] = useState<ApiSource>('offline-fallback');
-  const sequence = useRef(0);
-  const source: ApiSource = stateSource === 'offline-fallback' || planSource === 'offline-fallback'
-    ? 'offline-fallback' : stateSource === 'backend-mock' || planSource === 'backend-mock' ? 'backend-mock' : 'live';
-  const activeRoutes = routeView === 'earmarked' ? plan?.routes ?? [] : plan?.relaxedRoutes ?? [];
-  const visibleRoutes = focusedDistrictId ? activeRoutes.filter((route) => route.toDistrictId === focusedDistrictId) : activeRoutes;
-  const activeDecisions = routeView === 'earmarked' ? plan?.decisions ?? [] : plan?.relaxedDecisions ?? [];
-  const activeMetrics = routeView === 'earmarked' ? plan?.metrics : plan?.relaxedMetrics;
+const WEEK_LABELS = ['Today', 'Week +1', 'Week +2', 'Week +3', 'Week +4'];
+
+export default function HomePage() {
+  const [corridor, setCorridor] = useState<RegionCorridorId>('south_asia_up_bihar');
+  const [cameraMode, setCameraMode] = useState<MapCameraMode>('south_asia_up_bihar');
+  const [cluster, setCluster] = useState<AidCluster>('food');
+  const [timeline, setTimeline] = useState<HazardTimeline>('slow_drought_2_4m');
+
+  // Time-lapse & optional advanced sliders
+  const [weekIndex, setWeekIndex] = useState<number>(4);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [shockDeltaPct, setShockDeltaPct] = useState<number>(15);
+  const [holdingCostMultiplier, setHoldingCostMultiplier] = useState<number>(1.0);
+  const [falseAlarmTolerance, setFalseAlarmTolerance] = useState<number>(0.5);
+  const [oilShockPct, setOilShockPct] = useState<number>(0);
+  const [showWaiverRoutes, setShowWaiverRoutes] = useState<boolean>(false);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+
+  // API state
+  const [corridorState, setCorridorState] = useState<CorridorStateResponse | null>(null);
+  const [optData, setOptData] = useState<OptimizeResponse | null>(null);
+  const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
+  const [forceMock] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isRuntimeMock(window.location.search) : false,
+  );
+  const [loading, setLoading] = useState<boolean>(true);
+
+  // Modals / drawers
+  const [showTickets, setShowTickets] = useState<boolean>(false);
+  const [showWaiverModal, setShowWaiverModal] = useState<boolean>(false);
+  const [waiverBrief, setWaiverBrief] = useState<WaiverBriefResponse | null>(null);
+  const [waiverLoading, setWaiverLoading] = useState<boolean>(false);
+
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const refreshCorridor = useCallback(async () => {
+    const res = await getCorridorState(corridor, cluster, timeline, forceMock);
+    if (res.response.data) {
+      setCorridorState(res.response.data);
+      setSelectedDistrictId((prev) =>
+        res.response.data?.districts.some((d) => d.id === prev)
+          ? prev
+          : res.response.data?.districts[0]?.id ?? null,
+      );
+    }
+    setLoading(false);
+  }, [corridor, cluster, timeline, forceMock]);
 
   useEffect(() => {
-    const initial = window.setTimeout(() => setRuntimeMock(isRuntimeMock(window.location.search)), 0);
-    const updateMock = () => setRuntimeMock(isRuntimeMock(window.location.search));
-    window.addEventListener('popstate', updateMock);
-    return () => { window.clearTimeout(initial); window.removeEventListener('popstate', updateMock); };
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void getCorridorState({ timeline: DEMO_TIMELINE }, runtimeMock, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      setState(result.response.data ?? null);
-      setStateSource(result.source);
-      if (result.fallbackReason) setStateError('Backend unavailable; illustrative offline data shown.');
+    let active = true;
+    getCorridorState(corridor, cluster, timeline, forceMock).then((res) => {
+      if (!active) return;
+      if (res.response.data) {
+        setCorridorState(res.response.data);
+        setSelectedDistrictId((prev) =>
+          res.response.data?.districts.some((d) => d.id === prev)
+            ? prev
+            : res.response.data?.districts[0]?.id ?? null,
+        );
+      }
+      setLoading(false);
     });
-    return () => controller.abort();
-  }, [runtimeMock]);
+    return () => {
+      active = false;
+    };
+  }, [corridor, cluster, timeline, forceMock]);
 
   useEffect(() => {
-    if (!state) return;
-    const requestId = ++sequence.current;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      const request: OptimizeRequest = {
-        corridor: state.corridor, cluster: state.cluster, timeline: DEMO_TIMELINE, ...controls, mock: runtimeMock,
-      };
-      void optimize(request, runtimeMock, controller.signal).then((result) => {
-        if (controller.signal.aborted || requestId !== sequence.current) return;
-        setPlan(result.response.data ?? null);
-        setPlanSource(result.source);
-        setCalculating(false);
+    let active = true;
+    const effectiveShock = Math.round(-20 + (weekIndex / 4) * (shockDeltaPct + 20));
+    optimize(
+      {
+        corridor,
+        cluster,
+        timeline,
+        shockDeltaPct: effectiveShock,
+        holdingCostMultiplier,
+        falseAlarmTolerance,
+        oilShockPct,
+        mock: forceMock ? true : undefined,
+      },
+      forceMock,
+    ).then((res) => {
+      if (!active) return;
+      if (res.response.data) {
+        setOptData(res.response.data);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    corridor,
+    cluster,
+    timeline,
+    weekIndex,
+    shockDeltaPct,
+    holdingCostMultiplier,
+    falseAlarmTolerance,
+    oilShockPct,
+    forceMock,
+  ]);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      if (timerRef.current) clearInterval(timerRef.current);
+      return;
+    }
+    timerRef.current = setInterval(() => {
+      setWeekIndex((prev) => {
+        if (prev >= 4) {
+          setIsPlaying(false);
+          return 4;
+        }
+        return prev + 1;
       });
-    }, 220);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [state, controls, runtimeMock]);
+    }, 1150);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [isPlaying]);
 
-  const reset = useCallback(() => { setCalculating(true); setControls(START); setRouteView('earmarked'); setSelectedId(null); setFocusedDistrictId(null); setStateError(''); }, []);
-  const change = (key: keyof typeof START, value: number) => { setCalculating(true); setControls((current) => ({ ...current, [key]: value })); };
-  const districts = state?.districts ?? [];
-  const totalKg = activeRoutes.reduce((sum, route) => sum + route.quantityKg, 0);
-  const districtCount = new Set(activeRoutes.map((route) => route.toDistrictId)).size;
-  const chartData = useMemo(() => activeMetrics ? [
-    { name: 'Pre-positioned', cost: activeMetrics.totalStochasticCostUsd },
-    { name: 'Reactive', cost: activeMetrics.reactiveBaselineCostUsd },
-  ] : [], [activeMetrics]);
-
-  const openDonorBrief = async () => {
-    if (!state || !activeMetrics) return;
-    setBriefOpen(true);
-    setBrief(null);
-    setBriefError('');
-    setBriefLoading(true);
-    const result = await createWaiverBrief({
-      corridor: state.corridor,
-      earmarkingOpportunityCostChildren: activeMetrics.earmarkingOpportunityCostChildren,
-      earmarkingOpportunityCostUsd: activeMetrics.earmarkingOpportunityCostUsd,
-      savingsToInvestmentRatio: activeMetrics.savingsToInvestmentRatio,
-    });
-    setBrief(result.response.data ?? null);
-    setBriefSource(result.source);
-    setBriefError(result.fallbackReason ?? result.response.error?.message ?? 'The donor letter could not be generated.');
-    setBriefLoading(false);
+  const handlePlayTimelapse = () => {
+    if (isPlaying) {
+      setIsPlaying(false);
+      return;
+    }
+    setCameraMode(corridor);
+    setWeekIndex(0);
+    setIsPlaying(true);
   };
 
-  return (
-    <main className="command-center">
-      <header className="topbar">
-        <div className="brand">AegisAid</div>
-        <div className="corridor-label"><span className="eyebrow">Corridor</span><strong>Kenya</strong></div>
-        <div className={`source-badge source-${source}`} title={stateError || 'Data source status'}><span className="status-dot" />{sourceName[source]}</div>
-      </header>
-
-      <div className="workspace">
-        <aside className="controls-panel panel">
-          <div className="panel-heading"><div><div className="eyebrow">Planning inputs</div><h1>Food response</h1></div><span className="cluster-tag">Food</span></div>
-          <div className="control-list">
-            <Slider label="Crisis severity" value={controls.shockDeltaPct} min={-20} max={60} step={1} display={`${controls.shockDeltaPct}%`} onChange={(v) => change('shockDeltaPct', v)} />
-            <div className="control-description">Changes estimated crisis probability and food demand.</div>
-            <Slider label="Storage cost" value={controls.holdingCostMultiplier} min={0.5} max={2} step={0.05} display={`${controls.holdingCostMultiplier.toFixed(2)}×`} onChange={(v) => change('holdingCostMultiplier', v)} />
-          </div>
-          <div className="control-foot"><button className="reset-button" onClick={reset}>Start state</button><span>Changes recalculate automatically</span></div>
-          <div className="input-note"><strong>Illustrative inputs</strong><span>District and warehouse values are illustrative.</span></div>
-          {stateError && <div className="inline-error" role="status">{stateError}</div>}
-        </aside>
-
-        <section className="map-panel panel" aria-label="Risk and logistics map">
-          <div className="map-header"><div><div className="eyebrow">East Africa · offline map</div><div className="map-caption">District risk and planned food movement</div></div><span className="schematic-label">Routes schematic</span></div>
-          {!state ? <div className="map-state" role="status">Loading corridor data…</div> : districts.length === 0 ? <div className="map-state">No districts are available for this corridor.</div> : (
-            <OfflineCorridorMap districts={districts} warehouses={state.warehouses} routes={visibleRoutes} decisions={activeDecisions} selectedDistrictId={selectedId} focusedDistrictId={focusedDistrictId} onSelectDistrict={(id) => { setSelectedId(id); setFocusedDistrictId(null); }} onFocusRoutes={setFocusedDistrictId} />
-          )}
-          <div className="map-source-note">District locations and risk inputs are illustrative. Natural Earth outlines bundled for offline use.</div>
-        </section>
-
-        <aside className="results-panel panel" aria-label="Plan results">
-          <div className="results-heading"><div className="eyebrow">Recommended action</div><div className="action-sentence">{plan ? `Pre-position ${(totalKg / 1000).toFixed(0)} t to ${districtCount} districts` : 'Calculating plan'}</div></div>
-          <button className="donor-letter-button" onClick={openDonorBrief} disabled={!activeMetrics} aria-haspopup="dialog">Donor letter</button>
-          <section className="impact-number" aria-live="polite"><div className="eyebrow">Extra children reached · simulation</div><div key={activeMetrics?.extraChildrenFed ?? 'loading'} className="big-number">{activeMetrics ? number(activeMetrics.extraChildrenFed) : '—'}</div><div className="impact-caption">Estimated additional children fed</div></section>
-          <section className="cost-section"><div className="section-title">Early vs. reactive cost</div><div className="chart-wrap">
-            {plan ? <ResponsiveContainer width="100%" height="100%"><BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap={12}>
-              <CartesianGrid horizontal={false} stroke="var(--line)" /><XAxis type="number" hide /><YAxis type="category" dataKey="name" width={105} tick={{ fill: 'var(--text-muted)', fontSize: 14 }} axisLine={false} tickLine={false} /><Tooltip formatter={(value) => money(Number(value))} contentStyle={{ background: 'var(--surface-raised)', border: '1px solid var(--line)', color: 'var(--text)' }} /><Bar dataKey="cost" fill="#55d6c2" radius={0} isAnimationActive={false} />
-            </BarChart></ResponsiveContainer> : <div className="chart-empty">Waiting for plan…</div>}
-          </div><div className="cost-values">{chartData.map((item) => <div key={item.name}><span>{item.name}</span><strong>{money(item.cost)}</strong></div>)}</div></section>
-          <section className="earmark-section"><div className="section-title">Stock view</div><div className="segmented" role="group" aria-label="Warehouse funding view"><button className={routeView === 'earmarked' ? 'active' : ''} onClick={() => { setRouteView('earmarked'); setFocusedDistrictId(null); }}>Earmarked</button><button className={routeView === 'flexible' ? 'active' : ''} onClick={() => { setRouteView('flexible'); setFocusedDistrictId(null); }}>Flexible</button></div><div className="opportunity"><span>{routeView === 'earmarked' ? 'Cost of earmarking' : 'Value unlocked'}</span><strong>{activeMetrics ? `${number(activeMetrics.earmarkingOpportunityCostChildren)} children` : '—'}</strong><small>{activeMetrics ? `${money(activeMetrics.earmarkingOpportunityCostUsd)} opportunity cost` : 'Plan is loading'}</small></div></section>
-          <details className="details-section"><summary>Details <span>Stage costs, risk, provenance</span></summary>{plan && activeMetrics && <div className="details-content"><dl><dt>Stage 1 spend</dt><dd>{money(activeMetrics.stage1SpendUsd)}</dd><dt>Expected Stage 2 cost</dt><dd>{money(activeMetrics.expectedStage2RecourseUsd)}</dd><dt>Reactive baseline</dt><dd>{money(activeMetrics.reactiveBaselineCostUsd)}</dd><dt>Gross value per $1 Stage 1 spend</dt><dd>${activeMetrics.savingsToInvestmentRatio.toFixed(2)} / $1</dd></dl><p className="formula">Backend ratio = 1 + (reactive baseline − stochastic cost) ÷ Stage 1 spend. The API returns this gross ratio.</p><div className="risk-list">{activeDecisions.map((decision) => <div key={decision.districtId}><span>{decision.districtName}</span><span>p {Math.round(decision.hazardProb * 100)}% · p* {Math.round(decision.pStar * 100)}% · {actionLabel(decision.action)}</span></div>)}</div><p className="provenance">Provenance fields: {plan.provenance.fredSeriesId}, date {plan.provenance.fredBrentDate}; HDX label “{plan.provenance.hdxDatasetLabel}”; weather update {plan.provenance.openMeteoUpdatedAt}.</p><p className="provenance"><strong>Hand-set in data/corridors.json (illustrative):</strong> corridor currency, FX, staple and child-conversion assumptions; district names, coordinates, child counts, demand, prices, shock multipliers, probabilities, costs and rainfall fallbacks; hub names, locations, funding, capacity, stock and unit costs; initial tickets; and cached signal/provenance snapshots. None is presented here as a verified WFP, FRED, HDX or Open-Meteo observation.</p></div>}</details>
-          <div className="results-foot"><span className={calculating ? 'calc-indicator busy' : 'calc-indicator'} />{calculating ? 'Updating estimate…' : source === 'offline-fallback' ? 'Illustrative offline fallback' : 'Illustrative corridor assumptions'}<span className="unit-note">USD · kg · children</span></div>
-        </aside>
-      </div>
-      {briefOpen && <DonorLetterModal brief={brief} loading={briefLoading} error={briefError} source={briefSource} onClose={() => setBriefOpen(false)} />}
-    </main>
-  );
-}
-
-function DonorLetterModal({ brief, loading, error, source, onClose }: { brief: WaiverBriefResponse | null; loading: boolean; error: string; source: ApiSource; onClose: () => void }) {
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const [copyStatus, setCopyStatus] = useState('');
-  useEffect(() => { closeButton.current?.focus(); }, []);
-  const copy = async () => {
-    if (!brief) return;
+  const handleOpenWaiver = async () => {
+    setShowWaiverModal(true);
+    setShowWaiverRoutes(true);
+    if (!optData) return;
+    setWaiverLoading(true);
     try {
-      await navigator.clipboard.writeText(`${brief.title}\n\n${brief.summary}\n\n${brief.bodyMarkdown}`);
-      setCopyStatus('Copied');
-    } catch {
-      setCopyStatus('Clipboard access unavailable');
+      const res = await createWaiverBrief(
+        {
+          corridor,
+          earmarkingOpportunityCostChildren: optData.metrics.earmarkingOpportunityCostChildren,
+          earmarkingOpportunityCostUsd: optData.metrics.earmarkingOpportunityCostUsd,
+          savingsToInvestmentRatio: optData.metrics.savingsToInvestmentRatio,
+        },
+        forceMock,
+      );
+      setWaiverBrief(res.response.data ?? null);
+    } finally {
+      setWaiverLoading(false);
     }
   };
+
+  const handleParseTicket = async (rawText: string) => {
+    await parseTicket({ corridor, rawText }, forceMock);
+    await refreshCorridor();
+  };
+
+  const handleFulfillTicket = async (ticketId: string, warehouseId?: string) => {
+    await fulfillTicket(ticketId, warehouseId, forceMock);
+    await refreshCorridor();
+  };
+
+  const selectedDistrict = useMemo(
+    () => corridorState?.districts.find((d) => d.id === selectedDistrictId) ?? corridorState?.districts[0] ?? null,
+    [corridorState, selectedDistrictId],
+  );
+
+  const selectedDecision = useMemo(
+    () => optData?.decisions.find((d) => d.districtId === selectedDistrict?.id) ?? null,
+    [optData, selectedDistrict],
+  );
+
+  const metrics = optData?.metrics;
+  const activeRouteCount = weekIndex >= 1 ? optData?.routes.length ?? 0 : 0;
+
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="waiver-dialog" role="dialog" aria-modal="true" aria-labelledby="waiver-title" onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
-        <header className="waiver-header"><div><div className="eyebrow">Generated from current plan</div><h2 id="waiver-title">Donor letter</h2></div><button ref={closeButton} className="modal-close" onClick={onClose} aria-label="Close donor letter">Close</button></header>
-        {loading && <div className="modal-state" role="status">Generating letter…</div>}
-        {!loading && error && !brief && <div className="modal-error" role="alert">{error}</div>}
-        {!loading && brief && <>
-          <div className="waiver-source">{source === 'live' ? 'LIVE' : source === 'backend-mock' ? 'BACKEND MOCK' : 'OFFLINE FALLBACK'}</div>
-          <h3>{brief.title}</h3><p className="waiver-summary">{brief.summary}</p><pre className="waiver-body">{brief.bodyMarkdown}</pre>
-          <footer className="waiver-footer"><span aria-live="polite">{copyStatus}</span><button className="copy-button" onClick={copy}>Copy letter</button></footer>
-        </>}
-      </section>
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
+      {/* Clean Minimal Top Bar */}
+      <header className="z-20 flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-sm font-bold text-white">
+            A
+          </div>
+          <span className="text-base font-bold tracking-tight text-slate-900">AegisAid</span>
+        </div>
+
+        {/* Region Switcher */}
+        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setCameraMode('world')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium transition ${
+              cameraMode === 'world' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Globe2 className="h-3.5 w-3.5" />
+            World
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCorridor('south_asia_up_bihar');
+              setCameraMode('south_asia_up_bihar');
+            }}
+            className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+              cameraMode === 'south_asia_up_bihar'
+                ? 'bg-white text-blue-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            North India
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCorridor('east_africa_kenya');
+              setCameraMode('east_africa_kenya');
+            }}
+            className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+              cameraMode === 'east_africa_kenya'
+                ? 'bg-white text-blue-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Kenya
+          </button>
+        </div>
+
+        {/* Right Quick Actions */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowTickets(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            NGO Network ({corridorState?.tickets.length ?? 0})
+          </button>
+        </div>
+      </header>
+
+      {/* Main 2-Column Minimal Layout (Hero Map + Clean Right Panel) */}
+      <div className="relative flex flex-1 overflow-hidden">
+        {/* Hero Map */}
+        <main className="relative flex-1 bg-slate-200">
+          <CorridorMap
+            cameraMode={cameraMode}
+            corridor={corridor}
+            districts={corridorState?.districts ?? []}
+            warehouses={corridorState?.warehouses ?? []}
+            routes={optData?.routes ?? []}
+            relaxedRoutes={optData?.relaxedRoutes ?? []}
+            decisions={optData?.decisions ?? []}
+            weekIndex={weekIndex}
+            showWaiverRoutes={showWaiverRoutes}
+            selectedDistrictId={selectedDistrictId}
+            onSelectDistrict={(id) => setSelectedDistrictId(id)}
+            onSelectCorridor={(c) => {
+              setCorridor(c);
+              setCameraMode(c);
+            }}
+          />
+
+          {/* Clean Floating Legend Pill (Top-Left) */}
+          <div className="pointer-events-none absolute left-4 top-4 z-[400] flex items-center gap-3 rounded-full border border-slate-200 bg-white/95 px-4 py-1.5 text-xs font-medium text-slate-700 shadow-md backdrop-blur-xs">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-red-500" /> Critical
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Elevated
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Hold Cash
+            </span>
+            <span className="inline-flex items-center gap-1.5 border-l border-slate-200 pl-3 text-blue-700">
+              <Truck className="h-3.5 w-3.5" /> {activeRouteCount} NGO shipments
+            </span>
+          </div>
+
+          {/* Sleek Floating Time-Lapse Control Bar (Bottom-Center) */}
+          <div className="absolute bottom-5 left-1/2 z-[400] flex w-[min(92%,560px)] -translate-x-1/2 items-center gap-4 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur-sm">
+            <button
+              type="button"
+              onClick={handlePlayTimelapse}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-600"
+            >
+              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {isPlaying ? 'Pause' : 'Play Time-Lapse'}
+            </button>
+
+            <div className="flex-1">
+              <div className="mb-1 flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-slate-800">{WEEK_LABELS[weekIndex]}</span>
+                <span className="text-slate-500">4-Week Forecast</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={4}
+                step={1}
+                value={weekIndex}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setWeekIndex(Number(e.target.value));
+                }}
+                className="aegis-slider"
+                aria-label="Forecast week time-lapse"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setTimeline((t) => (t === 'slow_drought_2_4m' ? 'sudden_shock_1_6w' : 'slow_drought_2_4m'))
+              }
+              className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+            >
+              {timeline === 'slow_drought_2_4m' ? 'Drought' : 'Flood'}
+            </button>
+          </div>
+        </main>
+
+        {/* Clean, Uncluttered Right Panel */}
+        <aside className="z-10 flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-slate-200 bg-white p-5">
+          {/* 1. Hero Impact Card */}
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+              Anticipatory Impact
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-3xl font-extrabold text-slate-900">
+                {loading || !metrics ? '—' : `${metrics.savingsToInvestmentRatio.toFixed(2)}×`}
+              </span>
+              <span className="text-xs font-medium text-emerald-700">return per $1</span>
+            </div>
+            <div className="mt-2 text-xs text-slate-700">
+              <strong className="font-mono text-sm text-emerald-800">
+                +{metrics ? metrics.extraChildrenFed.toLocaleString() : '0'}
+              </strong>{' '}
+              extra children fed on same budget
+            </div>
+            <div className="mt-3 flex justify-between border-t border-emerald-200/80 pt-2 text-[11px] text-slate-600">
+              <span>Reactive: ${metrics ? Math.round(metrics.reactiveBaselineCostUsd / 1000) : 0}k</span>
+              <span className="font-semibold text-emerald-800">
+                AegisAid: ${metrics ? Math.round(metrics.totalStochasticCostUsd / 1000) : 0}k
+              </span>
+            </div>
+          </div>
+
+          {/* 2. Selected District Card */}
+          {selectedDistrict && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Selected District
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">{selectedDistrict.name}</h3>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                    selectedDecision?.action === 'pre_position_grain' && weekIndex >= 1
+                      ? 'bg-red-100 text-red-700'
+                      : 'bg-emerald-100 text-emerald-700'
+                  }`}
+                >
+                  {selectedDecision?.action === 'pre_position_grain' && weekIndex >= 1
+                    ? 'Pre-Position'
+                    : 'Hold Cash'}
+                </span>
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-lg bg-white p-2 shadow-2xs">
+                  <div className="text-[10px] text-slate-500">Rainfall Anomaly</div>
+                  <div className="font-mono font-bold text-slate-900">
+                    {selectedDistrict.signalBreakdown.rainfallAnomalyPct > 0 ? '+' : ''}
+                    {selectedDistrict.signalBreakdown.rainfallAnomalyPct}%
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white p-2 shadow-2xs">
+                  <div className="text-[10px] text-slate-500">Staple Price Spike</div>
+                  <div className="font-mono font-bold text-amber-700">
+                    ${selectedDistrict.baselineStaplePriceUsdKg.toFixed(2)} → $
+                    {(selectedDistrict.baselineStaplePriceUsdKg * selectedDistrict.shockPriceMultiplier).toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. Compact District List */}
+          <div className="flex-1 space-y-1.5 overflow-y-auto">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Corridor Districts
+            </div>
+            {(optData?.decisions ?? []).map((dec) => {
+              const isPrePos = dec.action === 'pre_position_grain' && weekIndex >= 1;
+              return (
+                <button
+                  key={dec.districtId}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDistrictId(dec.districtId);
+                    setCameraMode(corridor);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                    selectedDistrictId === dec.districtId
+                      ? 'border-blue-300 bg-blue-50/70'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="font-medium text-slate-800">{dec.districtName}</span>
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      isPrePos ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                    }`}
+                  >
+                    {isPrePos ? `${Math.round(dec.prePositionedKg / 1000)}t SHIP` : 'HOLD CASH'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Clean Footer Actions + Collapsible Advanced Drawer */}
+          <div className="space-y-2 border-t border-slate-200 pt-3">
+            <button
+              type="button"
+              onClick={handleOpenWaiver}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 hover:bg-violet-100"
+            >
+              <FileCheck2 className="h-3.5 w-3.5" />
+              Donor Waiver (+{metrics ? metrics.earmarkingOpportunityCostChildren.toLocaleString() : '0'} kids)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"
+            >
+              <SlidersHorizontal className="h-3 w-3" />
+              {showAdvanced ? 'Hide Advanced Controls' : 'Advanced Controls & Clusters'}
+            </button>
+
+            {showAdvanced && (
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <div className="flex gap-1">
+                  {(['food', 'medicine', 'hygiene'] as AidCluster[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCluster(c)}
+                      className={`flex-1 rounded-lg py-1 text-[10px] font-semibold uppercase ${
+                        cluster === c ? 'bg-blue-700 text-white' : 'bg-white text-slate-600 border border-slate-200'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600">
+                    <span>Shock Severity</span>
+                    <span className="font-mono">+{shockDeltaPct}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-25}
+                    max={60}
+                    step={5}
+                    value={shockDeltaPct}
+                    onChange={(e) => setShockDeltaPct(Number(e.target.value))}
+                    className="aegis-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600">
+                    <span>Spoilage Cost (hⱼ)</span>
+                    <span className="font-mono">{holdingCostMultiplier.toFixed(1)}×</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={2.5}
+                    step={0.1}
+                    value={holdingCostMultiplier}
+                    onChange={(e) => setHoldingCostMultiplier(Number(e.target.value))}
+                    className="aegis-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600">
+                    <span>False-Alarm Tolerance</span>
+                    <span className="font-mono">{Math.round(falseAlarmTolerance * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.1}
+                    value={falseAlarmTolerance}
+                    onChange={(e) => setFalseAlarmTolerance(Number(e.target.value))}
+                    className="aegis-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600">
+                    <span>Brent Oil Shock</span>
+                    <span className="font-mono">{oilShockPct >= 0 ? `+${oilShockPct}%` : `${oilShockPct}%`}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-20}
+                    max={50}
+                    step={5}
+                    value={oilShockPct}
+                    onChange={(e) => setOilShockPct(Number(e.target.value))}
+                    className="aegis-slider"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {showWaiverModal && (
+        <WaiverModal
+          brief={waiverBrief}
+          loading={waiverLoading}
+          onClose={() => setShowWaiverModal(false)}
+        />
+      )}
+
+      {showTickets && (
+        <TicketsDrawer
+          corridor={corridor}
+          tickets={corridorState?.tickets ?? []}
+          warehouses={corridorState?.warehouses ?? []}
+          onClose={() => setShowTickets(false)}
+          onParseTicket={handleParseTicket}
+          onFulfillTicket={handleFulfillTicket}
+        />
+      )}
     </div>
   );
-}
-
-function Slider({ label, value, min, max, step, display, onChange }: { label: string; value: number; min: number; max: number; step: number; display: string; onChange: (value: number) => void }) {
-  return <label className="slider-control"><span className="slider-label">{label}<output>{display}</output></span><input type="range" value={value} min={min} max={max} step={step} onChange={(event) => onChange(Number(event.target.value))} /><span className="range-labels"><span>{min}</span><span>{max}</span></span></label>;
 }
