@@ -7,15 +7,11 @@ import type {
   DispatchRoute,
   District,
   DistrictDecision,
-  RegionCorridorId,
   Warehouse,
 } from '../../../API_CONTRACT';
 
-export type MapCameraMode = 'world' | RegionCorridorId;
-
 interface CorridorMapProps {
-  cameraMode: MapCameraMode;
-  corridor: RegionCorridorId;
+  activeNgoName: string;
   districts: District[];
   warehouses: Warehouse[];
   routes: DispatchRoute[];
@@ -25,14 +21,7 @@ interface CorridorMapProps {
   showWaiverRoutes: boolean;
   selectedDistrictId: string | null;
   onSelectDistrict: (id: string) => void;
-  onSelectCorridor: (corridor: RegionCorridorId) => void;
 }
-
-const CAMERA_VIEWS: Record<MapCameraMode, { center: [number, number]; zoom: number }> = {
-  world: { center: [15.5, 58.0], zoom: 3 },
-  south_asia_up_bihar: { center: [26.25, 83.5], zoom: 7 },
-  east_africa_kenya: { center: [0.6, 38.2], zoom: 6 },
-};
 
 function buildArcPoints(
   fromLat: number,
@@ -88,8 +77,7 @@ function getRiskVisual(prob: number, pStar: number, weekIndex: number) {
 }
 
 export default function CorridorMap({
-  cameraMode,
-  corridor,
+  activeNgoName,
   districts,
   warehouses,
   routes,
@@ -99,7 +87,6 @@ export default function CorridorMap({
   showWaiverRoutes,
   selectedDistrictId,
   onSelectDistrict,
-  onSelectCorridor,
 }: CorridorMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -108,10 +95,9 @@ export default function CorridorMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initial = CAMERA_VIEWS[cameraMode];
     const map = L.map(containerRef.current, {
-      center: initial.center,
-      zoom: initial.zoom,
+      center: [0.6, 38.2],
+      zoom: 6,
       zoomControl: false,
       attributionControl: false,
       minZoom: 2,
@@ -132,55 +118,12 @@ export default function CorridorMap({
       mapRef.current = null;
       layerGroupRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const target = CAMERA_VIEWS[cameraMode];
-    map.flyTo(target.center, target.zoom, { duration: 1.1, easeLinearity: 0.25 });
-  }, [cameraMode]);
 
   useEffect(() => {
     const layer = layerGroupRef.current;
     if (!layer) return;
     layer.clearLayers();
-
-    if (cameraMode === 'world') {
-      const hubs: { id: RegionCorridorId; name: string; sub: string; coords: [number, number] }[] = [
-        {
-          id: 'south_asia_up_bihar',
-          name: 'North India (UP & Bihar)',
-          sub: 'Primary Corridor · Wheat & Monsoon Risk',
-          coords: [26.3, 83.4],
-        },
-        {
-          id: 'east_africa_kenya',
-          name: 'East Africa (Kenya)',
-          sub: 'Active Corridor · Maize & Freight Risk',
-          coords: [1.2, 38.0],
-        },
-      ];
-
-      hubs.forEach((h) => {
-        const marker = L.circleMarker(h.coords, {
-          radius: h.id === corridor ? 14 : 11,
-          color: '#1d4ed8',
-          weight: 2.5,
-          fillColor: '#ef4444',
-          fillOpacity: 0.5,
-          className: 'aegis-district-critical',
-        });
-        marker.bindTooltip(`<strong>${h.name}</strong><br/>${h.sub}<br/><em>Click to zoom in</em>`, {
-          direction: 'top',
-          offset: [0, -10],
-        });
-        marker.on('click', () => onSelectCorridor(h.id));
-        marker.addTo(layer);
-      });
-      return;
-    }
 
     const decisionMap = new Map(decisions.map((d) => [d.districtId, d]));
 
@@ -208,19 +151,22 @@ export default function CorridorMap({
     // 2. Active NGO Shipping Arcs (Deep Blue on light map)
     if (weekIndex >= 1) {
       routes.forEach((r) => {
+        const routeWarehouse = warehouses.find((warehouse) => warehouse.id === r.fromWarehouseId);
+        const isOwnDispatch = routeWarehouse?.ngoName === activeNgoName;
+        const routeColor = isOwnDispatch ? '#d97706' : '#64748b';
         const pts = buildArcPoints(r.fromLat, r.fromLon, r.toLat, r.toLon);
         L.polyline(pts, {
-          color: '#1d4ed8',
+          color: routeColor,
           weight: 6,
-          opacity: 0.14,
+          opacity: isOwnDispatch ? 0.2 : 0.08,
         }).addTo(layer);
 
         const arc = L.polyline(pts, {
-          color: '#1d4ed8',
-          weight: Math.min(4.5, Math.max(2.4, r.quantityKg / 26000)),
-          opacity: 0.92,
+          color: routeColor,
+          weight: Math.min(isOwnDispatch ? 5 : 3.5, Math.max(isOwnDispatch ? 3.2 : 1.8, r.quantityKg / 26000)),
+          opacity: isOwnDispatch ? 0.96 : 0.58,
           dashArray: '8 10',
-          className: 'aegis-shipping-arc',
+          className: isOwnDispatch ? 'aegis-shipping-arc aegis-own-dispatch' : 'aegis-shipping-arc aegis-partner-dispatch',
         });
         arc.bindTooltip(
           `<strong>NGO PRE-POSITION DISPATCH</strong><br/>${r.fromHubName} → ${r.toDistrictName}<br/><strong>${Math.round(r.quantityKg).toLocaleString()} kg</strong> · ${r.distanceKm} km`,
@@ -280,11 +226,12 @@ export default function CorridorMap({
     // 4. NGO Warehouse / Surplus Hub Diamonds
     warehouses.forEach((w) => {
       const isEarmarked = w.fundingType === 'earmarked';
+      const isOwnHub = w.ngoName === activeNgoName;
       const iconHtml = `
         <div style="
           width:15px;height:15px;transform:rotate(45deg);
-          background:${isEarmarked ? '#7c3aed' : '#1d4ed8'};
-          border:2.5px solid #ffffff;
+          background:${isEarmarked ? '#f2a93b' : isOwnHub ? '#d97706' : '#64748b'};
+          border:${isOwnHub ? '3px' : '2px'} solid ${isOwnHub ? '#78350f' : '#ffffff'};
           box-shadow:0 2px 8px rgba(15,23,42,0.35);
           border-radius:3px;
         "></div>
@@ -299,7 +246,7 @@ export default function CorridorMap({
       const marker = L.marker([w.lat, w.lon], { icon });
       marker.bindTooltip(
         `<div style="min-width:160px">
-          <div style="font-weight:700;color:${isEarmarked ? '#6d28d9' : '#1d4ed8'}">${w.hubName}</div>
+          <div style="font-weight:700;color:${isOwnHub ? '#92400e' : '#475569'}">${w.hubName}${isOwnHub ? ' · YOUR HUB' : ''}</div>
           <div style="color:#475569;font-size:10px">${w.ngoName}</div>
           <div style="margin-top:3px;color:#0f172a">Surplus: <b>${Math.round(w.availableKg).toLocaleString()} kg</b></div>
         </div>`,
@@ -308,8 +255,7 @@ export default function CorridorMap({
       marker.addTo(layer);
     });
   }, [
-    cameraMode,
-    corridor,
+    activeNgoName,
     districts,
     warehouses,
     routes,
@@ -319,7 +265,6 @@ export default function CorridorMap({
     showWaiverRoutes,
     selectedDistrictId,
     onSelectDistrict,
-    onSelectCorridor,
   ]);
 
   return <div ref={containerRef} className="h-full w-full" />;

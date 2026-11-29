@@ -4,11 +4,8 @@ import type {
   ApiResponse,
   CorridorStateResponse,
   HazardTimeline,
-  NeedTicket,
   OptimizeRequest,
   OptimizeResponse,
-  ParseTicketRequest,
-  ParseTicketResponse,
   RegionCorridorId,
   WaiverBriefRequest,
   WaiverBriefResponse,
@@ -48,7 +45,7 @@ async function request<T>(path: string, init?: RequestInit, forceMock = false): 
 }
 
 export async function getCorridorState(
-  corridor: RegionCorridorId = 'south_asia_up_bihar',
+  corridor: RegionCorridorId = 'east_africa_kenya',
   cluster: AidCluster = 'food',
   timeline: HazardTimeline = 'slow_drought_2_4m',
   forceMock = false,
@@ -79,64 +76,6 @@ export async function optimize(requestBody: OptimizeRequest, forceMock = false):
   if (!result.response.data) {
     return { response: { ok: true, data: optimizeFixture(requestBody), mocked: true }, mocked: true };
   }
-  return result;
-}
-
-export async function parseTicket(
-  req: ParseTicketRequest,
-  forceMock = false,
-): Promise<ApiResult<ParseTicketResponse>> {
-  const result = await request<ParseTicketResponse>(
-    API_ROUTES.TICKETS_PARSE,
-    { method: 'POST', body: JSON.stringify(req) },
-    forceMock,
-  );
-  if (!result.response.data) {
-    const fallbackTicket: NeedTicket = {
-      id: `TKT-DEMO-${Math.floor(Math.random() * 900 + 100)}`,
-      ngoName: req.ngoName || 'Field Relief Partner',
-      districtId: req.corridor === 'south_asia_up_bihar' ? 'in_sitapur' : 'ke_turkana',
-      cluster: 'food',
-      item: 'Staple Grain',
-      quantityKg: 5000,
-      urgency: 'critical',
-      status: 'matched',
-      matchedWarehouseId: req.corridor === 'south_asia_up_bihar' ? 'wh_lucknow_hub' : 'wh_nairobi_central',
-      whatsappUrl: `https://wa.me/?text=${encodeURIComponent(req.rawText)}`,
-      rawIntakeText: req.rawText,
-      createdAt: new Date().toISOString(),
-    };
-    return {
-      response: {
-        ok: true,
-        mocked: true,
-        data: {
-          ticket: fallbackTicket,
-          parsedFields: {
-            districtName: req.corridor === 'south_asia_up_bihar' ? 'Sitapur (UP)' : 'Turkana (Lodwar)',
-            item: 'Staple Grain',
-            quantityKg: 5000,
-            cluster: 'food',
-            urgency: 'critical',
-          },
-        },
-      },
-      mocked: true,
-    };
-  }
-  return result;
-}
-
-export async function fulfillTicket(
-  ticketId: string,
-  warehouseId?: string,
-  forceMock = false,
-): Promise<ApiResult<NeedTicket>> {
-  const result = await request<NeedTicket>(
-    API_ROUTES.TICKETS_FULFILL,
-    { method: 'POST', body: JSON.stringify({ ticketId, warehouseId }) },
-    forceMock,
-  );
   return result;
 }
 
