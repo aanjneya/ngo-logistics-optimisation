@@ -32,7 +32,11 @@
 ### Core Unfair Advantages (3-Bullet Judge Summary)
 1. **Quant-Grade Risk Control (IMC DNA)**: Two-Stage Stochastic LP + Cost-Loss Trigger ($p^*$) explicitly prevents *"acting in vain"* (holds Stage 2 cash below $p^*$) and uses peer-reviewed Brent/FX transport pass-through (`DCOILBRENTEU`, `~0.25` food elasticity).
 2. **Unlocks Trapped Charity Capital**: Dual-LP run quantifies **Earmarking Opportunity Cost** (+extra children reachable) and generates a 1-click **Donor Flexibility Waiver Brief** backed by BCG/PwC, FAO, and WFP benchmarks.
-3. **Hyper-Local & Zero-Friction**: District-level granularity, WhatsApp/SMS field intake (no desktop ERP), offline-safe (`?mock=1`), and Zero-PII anonymized capacity sharing.
+3. **Hyper-Local & Zero-Friction ("Capital Moves Globally, Food Moves Locally")**: Intra-corridor truck routing, WhatsApp/SMS field intake (no desktop ERP), offline-safe (`?mock=1`), and Zero-PII anonymized capacity sharing.
+
+### Child Nutrition & Academic Proof (Pitch Ammunition)
+- **Child Nutrition Urgency**: First **1,000 days** (conception to age 2) is the golden window; ~**half of under-5 deaths** are tied to malnutrition (> AIDS, malaria, and TB combined); malnourished mothers → underweight babies; RUTF sachets save lives; **149M stunted / 45M wasted** children under 5—and **two-thirds of wasted children live outside declared emergencies** (proving Tier-1 emergency tools miss silent slow-onset crises).
+- **Akkerman et al. (2023)** (*"Dealing with donations"*, *IJPE*): Food banks face non-uniform supply, very limited IT, no incentive to share data, and view **incoming deliveries as a liability** if they can't move them before spoiling. AegisAid solves this with Day-1 single-player alerts + `h_j` spoilage pricing + WhatsApp surplus swaps.
 
 ---
 
@@ -65,16 +69,24 @@
 
 ---
 
-## 3. How to Justify Impact to IMC Judges (3-Layer Auditable Proof)
+## 3. How to Justify Impact to IMC Judges (Two Additive Engines + 3-Layer Proof)
 
-1. **Layer 1 — Independent Institutional Proof (Not Our Guess)**:
-   - **BCG (2015) & PwC (2017) UN Inter-Agency Studies**: **$1.50 median / $2.60 mean** saved per $1 invested in pre-positioning, and **10–14 days faster** delivery.
-   - **FAO & WFP**: Up to **$7 avoided household losses per $1** (FAO); **36% fewer people going a full day without eating** and **28% less harmful coping** (WFP Bangladesh anticipatory aid).
-2. **Layer 2 — Live Auditable Solver Output (Kenya Corridor, Real HDX + FRED Data)**:
-   - Reactive expected cost **$293.8k** vs. AegisAid Stochastic LP **$205.3k** → **$1.48 saved per $1 pre-positioned** (validates right against BCG/PwC's $1.50 median!).
-   - **+11,143 extra child-months fed** on the *exact same budget* + **+2,963 more children ($23.6k saved)** unlocked by our Earmarking Waiver Brief.
-   - Risk-adjusted: low-risk districts ($p < p^*$) hold cash so savings aren't inflated by ignoring false alarms.
-3. **Layer 3 — Transparent Scaling & IMC Bridge (Reach × Depth)**:
-   - **Depth**: Reaching children 10–14 days earlier prevents irreversible acute malnutrition/stunting and stops families from pulling kids out of school.
-   - **Reach (Simple Math)**: 1 corridor = ~11k–14k extra children fed per shock cycle for **€0 extra donor budget**; 10 Tier-2 corridors = **100,000+ extra children/year**.
+1. **Engine 1 — Predictive Pre-Positioning (Acting Early)**:
+   - **BCG (2015) & PwC (2017)**: **$1.50 median / $2.60 mean** saved per $1 invested in pre-positioning, and **10–14 days faster** delivery.
+   - **FAO & WFP**: Up to **$7 avoided household losses per $1** (FAO); **36% fewer people going a full day without eating** (WFP Bangladesh).
+   - **Live Kenya Solver**: Reactive **$293.8k** vs. AegisAid **$205.3k** → **$1.48 saved per $1** (**+11,143 extra child-months fed**), risk-adjusted by holding cash below $p^*$.
+2. **Engine 2 — Local NGO Network (Ending Silos & Waste)**:
+   - **60–80% of all humanitarian spend is supply chain & logistics** (Van Wassenhove / WEF)—siloed NGOs duplicate warehouses, run half-empty trucks, and bid against each other locally.
+   - **Unlocking Trapped Capital (Dual-LP + Besiou & Van Wassenhove / UN Grand Bargain)**: Cross-NGO reallocation & Donor Waiver Briefs add **+2,963 extra children fed ($23.6k saved)** in Kenya alone with **€0 extra budget**, while turning expiring stock liabilities into WhatsApp swaps.
+3. **Transparent Scaling & IMC Bridge (Reach × Depth)**:
+   - **Depth**: Reaching children 10–14 days earlier protects the first 1,000-day window and prevents irreversible stunting.
+   - **Reach**: 1 corridor = ~11k–14k extra children fed per shock cycle for **€0 extra donor budget**; 10 Tier-2 corridors = **100,000+ extra children/year**.
    - **IMC Hook**: *"IMC donates 2% of EBIT across 200 charities. At $1.48 return per $1, giving Tier-2 charities AegisAid turns every €1M of existing donations into €1.48M of actual food delivered."*
+
+---
+
+## 4. Q&A & Voice-Call Notes (Appended)
+- **Personal Story (Hook)**: 40°C in India, 3 siblings (~14 and ~10) splitting 1 banana into 3 pieces and smiling — anchors the pitch on **human dignity**, not just calories.
+- **Soil pH (`ISRIC SoilGrids`)**: Not integrated in code (long-term multi-year baseline, not a 4-week shock trigger). Keep live demo focused on rainfall anomalies + soil moisture / wheat prices + freight.
+- **Prior Projects (`regulation-tl`, `titans-procurement-intel`)**: Do **not** import their codebases. Use `regulation-tl`'s **cited clause verification** strictly as a Phase-2 **Grant & Escrow Compliance Guardrail** talking point if asked how donor waivers/escrow rules are verified.
+- **WhatsApp Positioning**: Keep WhatsApp dispatches as a crisp closing field-usability beat in the 30s video, not the main theme of the engine.

@@ -67,7 +67,7 @@ function getRiskVisual(prob: number, pStar: number, weekIndex: number) {
     return {
       color: '#dc2626',
       fill: '#ef4444',
-      label: 'CRITICAL · PRE-POSITION',
+      label: 'DISPATCH NEEDED',
       critical: true,
     };
   }
@@ -75,14 +75,14 @@ function getRiskVisual(prob: number, pStar: number, weekIndex: number) {
     return {
       color: '#d97706',
       fill: '#f59e0b',
-      label: 'ELEVATED RISK',
+      label: 'WATCHLIST',
       critical: false,
     };
   }
   return {
     color: '#059669',
     fill: '#10b981',
-    label: 'STABLE · HOLD CASH',
+    label: 'MONITOR',
     critical: false,
   };
 }
@@ -198,7 +198,7 @@ export default function CorridorMap({
           className: 'aegis-shipping-arc-relaxed',
         });
         arc.bindTooltip(
-          `<strong>WAIVER ROUTE (Earmarking Lifted)</strong><br/>${r.fromHubName} → ${r.toDistrictName}<br/>${Math.round(r.quantityKg).toLocaleString()} kg · ${r.distanceKm} km`,
+          `<strong>REALLOCATION OPTION</strong><br/>${r.fromHubName} → ${r.toDistrictName}<br/>${Math.round(r.quantityKg / 1000)} t · ${Math.round(r.distanceKm)} km`,
           { sticky: true },
         );
         arc.addTo(layer);
@@ -223,7 +223,7 @@ export default function CorridorMap({
           className: 'aegis-shipping-arc',
         });
         arc.bindTooltip(
-          `<strong>NGO PRE-POSITION DISPATCH</strong><br/>${r.fromHubName} → ${r.toDistrictName}<br/><strong>${Math.round(r.quantityKg).toLocaleString()} kg</strong> · ${r.distanceKm} km`,
+          `<strong>PLANNED DELIVERY</strong><br/>${r.fromHubName} → ${r.toDistrictName}<br/><strong>${Math.round(r.quantityKg / 1000)} t</strong> · ${Math.round(r.distanceKm)} km`,
           { sticky: true },
         );
         arc.addTo(layer);
@@ -260,14 +260,16 @@ export default function CorridorMap({
 
       const actionText =
         dec?.action === 'pre_position_grain' && weekIndex >= 1
-          ? `Shipping ${Math.round(dec.prePositionedKg).toLocaleString()} kg`
-          : `Holding cash ($${Math.round(dec?.stage2CashReserveUsd ?? 0).toLocaleString()})`;
+          ? `Planned delivery: ${Math.round(dec.prePositionedKg / 1000)} t`
+          : dec?.action === 'blocked_no_usable_stock' && weekIndex >= 1
+            ? 'Nearby stock donor-restricted'
+            : 'Monitor locally — no shipment needed yet';
 
       circle.bindTooltip(
-        `<div style="min-width:155px">
+        `<div style="min-width:165px">
           <div style="font-weight:700;font-size:12px;color:#0f172a">${d.name}</div>
           <div style="color:${visual.color};font-weight:700;font-size:10px;margin-top:1px">${visual.label}</div>
-          <div style="margin-top:3px;color:#334155">Risk: <b>${Math.round(prob * 100)}%</b> (p*: ${Math.round(pStar * 100)}%)</div>
+          <div style="margin-top:3px;color:#334155">Children under 5 at risk: <b>${d.childrenUnder5AtRisk.toLocaleString()}</b></div>
           <div style="color:#64748b">${actionText}</div>
         </div>`,
         { direction: 'top', offset: [0, -10] },

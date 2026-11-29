@@ -5,10 +5,11 @@
 
 ---
 
-## 1. The Hook & Positioning (0:00 – 0:40)
-- **Emotional Story**: Across developing regions, when rains fail or floods cut roads, staple prices (maize, wheat, rice) spike 30–50% — and children under 5 pay the price. Today, charities act *reactively* (buying grain after prices surge) and *in silos* (5 NGOs in one district, zero in the next).
-- **Incumbent Positioning (Slide 2)**: *WFP already runs enterprise tools like Palantir DOTS, Optimus, and HungerMap LIVE — and tools like Ushahidi or Food Rescue Hero handle reactive crowdsourcing.* **AegisAid is open-data anticipatory logistics for Tier-2 and regional NGOs** that have no internal OR team or Palantir license.
-- **IMC Bridge**: *"At IMC, you turn live signals into optimal allocation before the market moves. AegisAid brings that exact math to charities — front-running child hunger."*
+## 1. The Hook & 4-Beat Narrative Bridge (0:00 – 0:40)
+- **Beat 1 — Child Nutrition Urgency**: Half of all under-5 deaths are tied to malnutrition (> AIDS, malaria, TB combined), 45M children are wasted, and **two-thirds live outside declared emergencies**. They don't starve because the world lacks food—they starve because aid arrives **months after** droughts and price spikes hit, missing the first 1,000-day window.
+- **Beat 2 — The Local NGO Bottleneck (Akkerman et al. 2023)**: WFP runs enterprise tools like Palantir DOTS, Optimus, and HungerMap LIVE for mega-emergencies—and Ushahidi or Food Rescue Hero react after the fact. Meanwhile, Tier-2 food banks and local charities have no IT, no incentive to share data, and even treat incoming food as a **liability** if it spoils before they can move it.
+- **Beat 3 — Intelligence → Network ("Capital moves globally, food moves locally")**: AegisAid gives local NGOs **Day-1 single-player value** (free early-warning alerts + stochastic LP pre-positioning 2–4 months early), then connects them intra-corridor over WhatsApp to offload expiring surplus liabilities and unlock earmarked donor stock.
+- **Beat 4 — IMC Bridge**: *"60–80% of humanitarian spend is supply chain. Combining predictive pre-positioning ($1.48/$1) with a local NGO network turns every €1M IMC donates into €1.48M of child nutrition delivered."*
 
 ## 2. Live Demo Flow (0:40 – 2:15)
 1. **Beat 1 — Auditable Signals & Corridor Map (0:40 – 1:00)**:
@@ -36,3 +37,19 @@
 - **Layer 1**: Deployed cloud URL from `main`.
 - **Layer 2**: Instant offline fallback via `?mock=1` (`MOCK` badge visible).
 - **Layer 3**: Tag `demo-safe` + 60s backup screen recording 60 min before submission.
+
+---
+
+## 5. Final 2:40 Pitch & 30s Video Blueprint (Locked 02:05)
+
+### Slide Deck (6 Minimal Slides + Black Screen + 30s Video)
+| Time | Slide | On-Screen Text | Core Beat |
+| :--- | :--- | :--- | :--- |
+| **0:00–0:25** | **Black Screen** | *(Completely black)* | 40°C India, 3 siblings sharing 1 banana → human dignity. |
+| **0:25–0:40** | **1. Scale** | `UNDER 5` / `MORE THAN AIDS + MALARIA + TB` | Under-5 malnutrition mortality > AIDS + malaria + TB combined. |
+| **0:40–1:00** | **2. Pain** | `TOO LATE.` / `TOO EXPENSIVE.` / `GOING TO WASTE.` | Buying after 35%+ wheat/monsoon spikes; surplus expiring in silos 80 km from empty clinics. |
+| **1:00–1:20** | **3. Solution (A+B)** | `PREDICT 4 WEEKS EARLY.` / `SWAP SURPLUS BEFORE IT SPOILS.` | Tier-2 NGOs (no Palantir license): early shock forecast + shared surplus-swapping network. |
+| **1:20–1:40** | **4. How We Do It** | `WEATHER + OIL + WFP` → `SCIPY OPTIMIZER` → `PRE-POSITION OR HOLD CASH` | FastAPI + SciPy fuses Open-Meteo, Brent freight & WFP prices; holds cash below $p^*$ to avoid false alarms. |
+| **1:40–2:10** | **5. Demo Video** | *(Full-screen 30s pre-recorded video)* | World → North India → Play Time-Lapse (`Today` → `Week +4`) → Lucknow/Patna arcs fire → **1.39× / +9,032 kids** → Kenya toggle → NGO Network WhatsApp Parse & Fulfill. |
+| **2:10–2:40** | **6. Close** | `€1 → €1.48 OF FOOD.` / `AEGISAID` | IMC quant-allocation bridge + BCG/PwC $1.50 median ROI. |
+| *(Q&A)* | **7. Appendix** | `SCIPY STOCHASTIC LP · P* · HDX + FRED · REGULATION-TL GOVERNANCE` | Hidden backup for quant/compliance Q&A. |

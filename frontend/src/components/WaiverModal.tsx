@@ -31,8 +31,8 @@ export default function WaiverModal({ brief, loading, onClose }: WaiverModalProp
           <div className="flex items-center gap-2.5">
             <FileCheck2 className="h-5 w-5 text-violet-600" />
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">1-Click Donor Flexibility Waiver Brief</h2>
-              <p className="text-xs text-slate-500">Auditable dual-LP delta + BCG / PwC / FAO / WFP citations</p>
+              <h2 className="text-sm font-semibold text-slate-900">Donor Stock Reallocation Request</h2>
+              <p className="text-xs text-slate-500">Ready-to-send letter to move restricted stock to higher-need districts</p>
             </div>
           </div>
           <button

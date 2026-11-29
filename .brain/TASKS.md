@@ -9,11 +9,14 @@
 - [x] `@aanjneya` Drop IMC Charity Challenge briefs, minutes & rubric into `challenge/`
 - [x] `@aanjneya` Lock final project direction & approve `.brain/GOAL.md` (`.brain/GOAL.md`, `.brain/DECISIONS.md`)
 - [x] `@aanjneya` Write `.brain/ARCHITECTURE.md` & `API_CONTRACT.ts` + domain types
-- [ ] Build FastAPI backend (`backend/`) — Stochastic LP solver, FRED/Open-Meteo/HDX signals, tickets, waiver brief
+- [x] `@aanjneya` Build FastAPI backend (`backend/`, `data/`, `.env.example`) — Stochastic LP solver, FRED/Open-Meteo/HDX signals, tickets, waiver brief
+- [x] `@aanjneya` Light-mode minimal UI + time-lapse Leaflet map + animated NGO shipping arcs (`frontend/`)
 - [x] `@slava` Connect backend API (frontend/)
 - [x] `@slava` Command Center UI redesign (frontend/)
 - [x] Write `.brain/DEMO_SCRIPT.md` (Part C)
 - [x] `@slava` Consistent Earmarked/Flexible plan views (API_CONTRACT.ts, backend/, frontend/)
+- [x] `@aanjneya` Redesign dashboard for NGO operations view & replace WhatsApp links with Contact Info (frontend/)
+- [ ] Record 30s demo video & finalize 6 minimal slides (`02:40` pitch)
 - [ ] Ship Walking Skeleton to live cloud URL (Hour 1.5 target)
 
 ## Next

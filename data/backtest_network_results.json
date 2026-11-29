@@ -1,0 +1,68 @@
+{
+  "south_asia_up_bihar": {
+    "corridor": "south_asia_up_bihar",
+    "seasons": 1000,
+    "singlePlayer": {
+      "meanCostUsd": 126277.0,
+      "savingsVsReactivePct": 26.0,
+      "winRateVsReactivePct": 85.7,
+      "meanFalseAlarmLossUsd": 9141.0,
+      "p5TailVsReactiveUsd": -31320.0,
+      "calmMeanCostUsd": 46024.0
+    },
+    "lateralCrisisSwapsOnly": {
+      "meanCostUsd": 123558.0,
+      "savingsVsReactivePct": 27.6,
+      "winRateVsReactivePct": 86.8,
+      "meanFalseAlarmLossUsd": 7641.0,
+      "falseAlarmCutVsSinglePct": 16.4,
+      "p5TailVsReactiveUsd": -31288.0,
+      "meanTonnesRescuedPerSeason": 15.2,
+      "extraChildrenFromNetwork": 498
+    },
+    "fullPartnerNetwork": {
+      "meanCostUsd": 120406.0,
+      "savingsVsReactivePct": 29.4,
+      "winRateVsReactivePct": 89.4,
+      "meanFalseAlarmLossUsd": 4489.0,
+      "falseAlarmCutVsSinglePct": 50.9,
+      "p5TailVsReactiveUsd": -18393.0,
+      "calmMeanCostUsd": 34132.0,
+      "meanTonnesRescuedPerSeason": 50.6,
+      "extraChildrenFromNetwork": 1075
+    }
+  },
+  "east_africa_kenya": {
+    "corridor": "east_africa_kenya",
+    "seasons": 1000,
+    "singlePlayer": {
+      "meanCostUsd": 217774.0,
+      "savingsVsReactivePct": 28.5,
+      "winRateVsReactivePct": 86.1,
+      "meanFalseAlarmLossUsd": 15085.0,
+      "p5TailVsReactiveUsd": -52581.0,
+      "calmMeanCostUsd": 70824.0
+    },
+    "lateralCrisisSwapsOnly": {
+      "meanCostUsd": 210783.0,
+      "savingsVsReactivePct": 30.8,
+      "winRateVsReactivePct": 87.5,
+      "meanFalseAlarmLossUsd": 11831.0,
+      "falseAlarmCutVsSinglePct": 21.6,
+      "p5TailVsReactiveUsd": -52355.0,
+      "meanTonnesRescuedPerSeason": 19.4,
+      "extraChildrenFromNetwork": 879
+    },
+    "fullPartnerNetwork": {
+      "meanCostUsd": 205709.0,
+      "savingsVsReactivePct": 32.5,
+      "winRateVsReactivePct": 90.5,
+      "meanFalseAlarmLossUsd": 6757.0,
+      "falseAlarmCutVsSinglePct": 55.2,
+      "p5TailVsReactiveUsd": -29910.0,
+      "calmMeanCostUsd": 48790.0,
+      "meanTonnesRescuedPerSeason": 50.2,
+      "extraChildrenFromNetwork": 1518
+    }
+  }
+}

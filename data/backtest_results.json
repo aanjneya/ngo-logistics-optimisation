@@ -1,0 +1,349 @@
+{
+  "methodology": {
+    "solver": "Two-Stage Stochastic LP (scipy.optimize.linprog, HiGHS)",
+    "spatialCorrelationRho": 0.55,
+    "priceNoiseStdPct": 12.0,
+    "oilShockStdPct": 18.0,
+    "totalSimulatedCorridorSeasons": 4000
+  },
+  "corridors": {
+    "south_asia_up_bihar": {
+      "corridor": "south_asia_up_bihar",
+      "seasons": 1000,
+      "spatialCorrelationRho": 0.55,
+      "meanReactiveCostUsd": 170641.0,
+      "meanNaiveAlwaysShipCostUsd": 131314.0,
+      "meanAegisEarmarkedCostUsd": 126277.0,
+      "meanAegisFlexibleCostUsd": 122432.0,
+      "meanSavingsEarmarkedUsd": 44364.0,
+      "meanSavingsEarmarkedPct": 26.0,
+      "meanSavingsFlexibleUsd": 48209.0,
+      "meanSavingsFlexiblePct": 28.3,
+      "portfolioRoiEarmarked": 1.35,
+      "portfolioRoiFlexible": 1.34,
+      "winRateVsReactivePct": 85.7,
+      "winRateFlexibleVsReactivePct": 85.0,
+      "winRateVsNaiveAlwaysShipPct": 73.8,
+      "meanExtraChildrenEarmarked": 8125,
+      "meanExtraChildrenFlexible": 8830,
+      "meanEarmarkingOppCostChildren": 704,
+      "meanFalseAlarmLossAegisUsd": 9141.0,
+      "meanFalseAlarmLossNaiveUsd": 13116.0,
+      "falseAlarmLossReductionPct": 30.3,
+      "p5TailNetSavingsAegisUsd": -31320.0,
+      "cvar5TailNetSavingsAegisUsd": -32692.0,
+      "p5TailNetSavingsNaiveUsd": -36084.0,
+      "regimes": {
+        "calm": {
+          "seasons": 178,
+          "meanReactiveUsd": 29434.0,
+          "meanNaiveAlwaysShipUsd": 52093.0,
+          "meanAegisEarmarkedUsd": 46024.0,
+          "meanAegisFlexibleUsd": 47921.0,
+          "aegisBeatsNaivePct": 87.6,
+          "aegisBeatsReactivePct": 21.9
+        },
+        "moderate": {
+          "seasons": 346,
+          "meanReactiveUsd": 145478.0,
+          "meanNaiveAlwaysShipUsd": 116199.0,
+          "meanAegisEarmarkedUsd": 108345.0,
+          "meanAegisFlexibleUsd": 106107.0,
+          "aegisBeatsNaivePct": 79.5,
+          "aegisBeatsReactivePct": 98.8
+        },
+        "severe": {
+          "seasons": 476,
+          "meanReactiveUsd": 241737.0,
+          "meanNaiveAlwaysShipUsd": 171925.0,
+          "meanAegisEarmarkedUsd": 169323.0,
+          "meanAegisFlexibleUsd": 162162.0,
+          "aegisBeatsNaivePct": 64.5,
+          "aegisBeatsReactivePct": 100.0
+        }
+      }
+    },
+    "east_africa_kenya": {
+      "corridor": "east_africa_kenya",
+      "seasons": 1000,
+      "spatialCorrelationRho": 0.55,
+      "meanReactiveCostUsd": 304732.0,
+      "meanNaiveAlwaysShipCostUsd": 242080.0,
+      "meanAegisEarmarkedCostUsd": 217774.0,
+      "meanAegisFlexibleCostUsd": 192659.0,
+      "meanSavingsEarmarkedUsd": 86958.0,
+      "meanSavingsEarmarkedPct": 28.5,
+      "meanSavingsFlexibleUsd": 112073.0,
+      "meanSavingsFlexiblePct": 36.8,
+      "portfolioRoiEarmarked": 1.46,
+      "portfolioRoiFlexible": 1.49,
+      "winRateVsReactivePct": 86.1,
+      "winRateFlexibleVsReactivePct": 86.7,
+      "winRateVsNaiveAlwaysShipPct": 85.1,
+      "meanExtraChildrenEarmarked": 10938,
+      "meanExtraChildrenFlexible": 14097,
+      "meanEarmarkingOppCostChildren": 3159,
+      "meanFalseAlarmLossAegisUsd": 15085.0,
+      "meanFalseAlarmLossNaiveUsd": 23172.0,
+      "falseAlarmLossReductionPct": 34.9,
+      "p5TailNetSavingsAegisUsd": -52581.0,
+      "cvar5TailNetSavingsAegisUsd": -55120.0,
+      "p5TailNetSavingsNaiveUsd": -60831.0,
+      "regimes": {
+        "calm": {
+          "seasons": 125,
+          "meanReactiveUsd": 35127.0,
+          "meanNaiveAlwaysShipUsd": 83176.0,
+          "meanAegisEarmarkedUsd": 70824.0,
+          "meanAegisFlexibleUsd": 75397.0,
+          "aegisBeatsNaivePct": 93.6,
+          "aegisBeatsReactivePct": 11.2
+        },
+        "moderate": {
+          "seasons": 364,
+          "meanReactiveUsd": 237684.0,
+          "meanNaiveAlwaysShipUsd": 202060.0,
+          "meanAegisEarmarkedUsd": 171951.0,
+          "meanAegisFlexibleUsd": 158340.0,
+          "aegisBeatsNaivePct": 78.0,
+          "aegisBeatsReactivePct": 92.3
+        },
+        "severe": {
+          "seasons": 511,
+          "meanReactiveUsd": 418443.0,
+          "meanNaiveAlwaysShipUsd": 309458.0,
+          "meanAegisEarmarkedUsd": 286363.0,
+          "meanAegisFlexibleUsd": 245790.0,
+          "aegisBeatsNaivePct": 88.1,
+          "aegisBeatsReactivePct": 100.0
+        }
+      }
+    }
+  },
+  "stressTests": {
+    "overconfident_forecast_plus15pct": {
+      "corridor": "south_asia_up_bihar",
+      "seasons": 500,
+      "spatialCorrelationRho": 0.55,
+      "meanReactiveCostUsd": 167582.0,
+      "meanNaiveAlwaysShipCostUsd": 130099.0,
+      "meanAegisEarmarkedCostUsd": 125458.0,
+      "meanAegisFlexibleCostUsd": 121288.0,
+      "meanSavingsEarmarkedUsd": 42125.0,
+      "meanSavingsEarmarkedPct": 25.1,
+      "meanSavingsFlexibleUsd": 46295.0,
+      "meanSavingsFlexiblePct": 27.6,
+      "portfolioRoiEarmarked": 1.31,
+      "portfolioRoiFlexible": 1.31,
+      "winRateVsReactivePct": 81.4,
+      "winRateFlexibleVsReactivePct": 80.8,
+      "winRateVsNaiveAlwaysShipPct": 72.4,
+      "meanExtraChildrenEarmarked": 7715,
+      "meanExtraChildrenFlexible": 8479,
+      "meanEarmarkingOppCostChildren": 764,
+      "meanFalseAlarmLossAegisUsd": 11020.0,
+      "meanFalseAlarmLossNaiveUsd": 13530.0,
+      "falseAlarmLossReductionPct": 18.6,
+      "p5TailNetSavingsAegisUsd": -31261.0,
+      "cvar5TailNetSavingsAegisUsd": -34181.0,
+      "p5TailNetSavingsNaiveUsd": -35962.0,
+      "regimes": {
+        "calm": {
+          "seasons": 107,
+          "meanReactiveUsd": 35935.0,
+          "meanNaiveAlwaysShipUsd": 55551.0,
+          "meanAegisEarmarkedUsd": 51366.0,
+          "meanAegisFlexibleUsd": 52898.0,
+          "aegisBeatsNaivePct": 77.6,
+          "aegisBeatsReactivePct": 15.9
+        },
+        "moderate": {
+          "seasons": 165,
+          "meanReactiveUsd": 149043.0,
+          "meanNaiveAlwaysShipUsd": 119375.0,
+          "meanAegisEarmarkedUsd": 112928.0,
+          "meanAegisFlexibleUsd": 109824.0,
+          "aegisBeatsNaivePct": 75.8,
+          "aegisBeatsReactivePct": 98.2
+        },
+        "severe": {
+          "seasons": 228,
+          "meanReactiveUsd": 242781.0,
+          "meanNaiveAlwaysShipUsd": 172844.0,
+          "meanAegisEarmarkedUsd": 169296.0,
+          "meanAegisFlexibleUsd": 161679.0,
+          "aegisBeatsNaivePct": 67.5,
+          "aegisBeatsReactivePct": 100.0
+        }
+      }
+    },
+    "underconfident_forecast_minus15pct": {
+      "corridor": "south_asia_up_bihar",
+      "seasons": 500,
+      "spatialCorrelationRho": 0.55,
+      "meanReactiveCostUsd": 168686.0,
+      "meanNaiveAlwaysShipCostUsd": 130388.0,
+      "meanAegisEarmarkedCostUsd": 124714.0,
+      "meanAegisFlexibleCostUsd": 121141.0,
+      "meanSavingsEarmarkedUsd": 43972.0,
+      "meanSavingsEarmarkedPct": 26.1,
+      "meanSavingsFlexibleUsd": 47544.0,
+      "meanSavingsFlexiblePct": 28.2,
+      "portfolioRoiEarmarked": 1.37,
+      "portfolioRoiFlexible": 1.36,
+      "winRateVsReactivePct": 86.8,
+      "winRateFlexibleVsReactivePct": 86.8,
+      "winRateVsNaiveAlwaysShipPct": 72.6,
+      "meanExtraChildrenEarmarked": 8053,
+      "meanExtraChildrenFlexible": 8708,
+      "meanEarmarkingOppCostChildren": 654,
+      "meanFalseAlarmLossAegisUsd": 8145.0,
+      "meanFalseAlarmLossNaiveUsd": 13457.0,
+      "falseAlarmLossReductionPct": 39.5,
+      "p5TailNetSavingsAegisUsd": -30388.0,
+      "cvar5TailNetSavingsAegisUsd": -31427.0,
+      "p5TailNetSavingsNaiveUsd": -35959.0,
+      "regimes": {
+        "calm": {
+          "seasons": 100,
+          "meanReactiveUsd": 33892.0,
+          "meanNaiveAlwaysShipUsd": 54613.0,
+          "meanAegisEarmarkedUsd": 45242.0,
+          "meanAegisFlexibleUsd": 46781.0,
+          "aegisBeatsNaivePct": 95.0,
+          "aegisBeatsReactivePct": 35.0
+        },
+        "moderate": {
+          "seasons": 175,
+          "meanReactiveUsd": 152051.0,
+          "meanNaiveAlwaysShipUsd": 120464.0,
+          "meanAegisEarmarkedUsd": 109500.0,
+          "meanAegisFlexibleUsd": 107761.0,
+          "aegisBeatsNaivePct": 86.3,
+          "aegisBeatsReactivePct": 99.4
+        },
+        "severe": {
+          "seasons": 225,
+          "meanReactiveUsd": 241532.0,
+          "meanNaiveAlwaysShipUsd": 171784.0,
+          "meanAegisEarmarkedUsd": 171868.0,
+          "meanAegisFlexibleUsd": 164597.0,
+          "aegisBeatsNaivePct": 52.0,
+          "aegisBeatsReactivePct": 100.0
+        }
+      }
+    },
+    "noisy_forecast_std20pct": {
+      "corridor": "south_asia_up_bihar",
+      "seasons": 500,
+      "spatialCorrelationRho": 0.55,
+      "meanReactiveCostUsd": 166939.0,
+      "meanNaiveAlwaysShipCostUsd": 128757.0,
+      "meanAegisEarmarkedCostUsd": 125005.0,
+      "meanAegisFlexibleCostUsd": 121428.0,
+      "meanSavingsEarmarkedUsd": 41934.0,
+      "meanSavingsEarmarkedPct": 25.1,
+      "meanSavingsFlexibleUsd": 45511.0,
+      "meanSavingsFlexiblePct": 27.3,
+      "portfolioRoiEarmarked": 1.33,
+      "portfolioRoiFlexible": 1.33,
+      "winRateVsReactivePct": 83.0,
+      "winRateFlexibleVsReactivePct": 83.8,
+      "winRateVsNaiveAlwaysShipPct": 68.8,
+      "meanExtraChildrenEarmarked": 7680,
+      "meanExtraChildrenFlexible": 8335,
+      "meanEarmarkingOppCostChildren": 655,
+      "meanFalseAlarmLossAegisUsd": 9703.0,
+      "meanFalseAlarmLossNaiveUsd": 13573.0,
+      "falseAlarmLossReductionPct": 28.5,
+      "p5TailNetSavingsAegisUsd": -31438.0,
+      "cvar5TailNetSavingsAegisUsd": -33740.0,
+      "p5TailNetSavingsNaiveUsd": -36143.0,
+      "regimes": {
+        "calm": {
+          "seasons": 99,
+          "meanReactiveUsd": 30053.0,
+          "meanNaiveAlwaysShipUsd": 52434.0,
+          "meanAegisEarmarkedUsd": 46982.0,
+          "meanAegisFlexibleUsd": 47872.0,
+          "aegisBeatsNaivePct": 76.8,
+          "aegisBeatsReactivePct": 19.2
+        },
+        "moderate": {
+          "seasons": 168,
+          "meanReactiveUsd": 144245.0,
+          "meanNaiveAlwaysShipUsd": 115328.0,
+          "meanAegisEarmarkedUsd": 108828.0,
+          "meanAegisFlexibleUsd": 106932.0,
+          "aegisBeatsNaivePct": 76.2,
+          "aegisBeatsReactivePct": 97.0
+        },
+        "severe": {
+          "seasons": 233,
+          "meanReactiveUsd": 241464.0,
+          "meanNaiveAlwaysShipUsd": 170869.0,
+          "meanAegisEarmarkedUsd": 169821.0,
+          "meanAegisFlexibleUsd": 163134.0,
+          "aegisBeatsNaivePct": 60.1,
+          "aegisBeatsReactivePct": 100.0
+        }
+      }
+    },
+    "compound_crisis_oil35_drought25": {
+      "corridor": "east_africa_kenya",
+      "seasons": 500,
+      "spatialCorrelationRho": 0.55,
+      "meanReactiveCostUsd": 410866.0,
+      "meanNaiveAlwaysShipCostUsd": 316221.0,
+      "meanAegisEarmarkedCostUsd": 283561.0,
+      "meanAegisFlexibleCostUsd": 239372.0,
+      "meanSavingsEarmarkedUsd": 127305.0,
+      "meanSavingsEarmarkedPct": 31.0,
+      "meanSavingsFlexibleUsd": 171494.0,
+      "meanSavingsFlexiblePct": 41.7,
+      "portfolioRoiEarmarked": 1.64,
+      "portfolioRoiFlexible": 1.61,
+      "winRateVsReactivePct": 93.0,
+      "winRateFlexibleVsReactivePct": 93.6,
+      "winRateVsNaiveAlwaysShipPct": 84.6,
+      "meanExtraChildrenEarmarked": 16013,
+      "meanExtraChildrenFlexible": 21572,
+      "meanEarmarkingOppCostChildren": 5558,
+      "meanFalseAlarmLossAegisUsd": 11280.0,
+      "meanFalseAlarmLossNaiveUsd": 20042.0,
+      "falseAlarmLossReductionPct": 43.7,
+      "p5TailNetSavingsAegisUsd": -23516.0,
+      "cvar5TailNetSavingsAegisUsd": -46035.0,
+      "p5TailNetSavingsNaiveUsd": -37013.0,
+      "regimes": {
+        "calm": {
+          "seasons": 33,
+          "meanReactiveUsd": 56964.0,
+          "meanNaiveAlwaysShipUsd": 103839.0,
+          "meanAegisEarmarkedUsd": 85827.0,
+          "meanAegisFlexibleUsd": 101976.0,
+          "aegisBeatsNaivePct": 87.9,
+          "aegisBeatsReactivePct": 18.2
+        },
+        "moderate": {
+          "seasons": 164,
+          "meanReactiveUsd": 302194.0,
+          "meanNaiveAlwaysShipUsd": 254370.0,
+          "meanAegisEarmarkedUsd": 213843.0,
+          "meanAegisFlexibleUsd": 193059.0,
+          "aegisBeatsNaivePct": 73.2,
+          "aegisBeatsReactivePct": 95.1
+        },
+        "severe": {
+          "seasons": 303,
+          "meanReactiveUsd": 508229.0,
+          "meanNaiveAlwaysShipUsd": 372828.0,
+          "meanAegisEarmarkedUsd": 342833.0,
+          "meanAegisFlexibleUsd": 279403.0,
+          "aegisBeatsNaivePct": 90.4,
+          "aegisBeatsReactivePct": 100.0
+        }
+      }
+    }
+  }
+}

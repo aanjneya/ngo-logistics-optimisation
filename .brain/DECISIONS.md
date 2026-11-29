@@ -42,3 +42,11 @@
   3. **Auditable ROI + Tier-2 NGO Positioning**: Grounded in pre-filtered real WFP HDX market CSVs + BCG/PwC/FAO/WFP benchmarks; explicitly positioned as open-data anticipatory logistics for **Tier-2 & regional NGOs** (below WFP's Palantir DOTS/Optimus).
   4. **Earmarking Opportunity Cost + Timeline Split + Deep Single Corridor**: Run LP twice (`Earmarked` vs. `Flexible`) to quantify Donor Waiver impact; separate Slow-Onset Drought (2–4 mo) vs. Sudden-Onset Shock (1–6 wk); anchor real engine on **1 deep regional corridor** (East Africa / Kenya recommended) with multi-region & UN Clusters as schema-level toggles.
 - **Trade-offs**: Pre-filter WFP HDX 2026 CSV (42.7 MB) once into a lightweight corridor JSON/CSV snapshot so runtime stays <200ms and `MOCK_MODE=true` is rock-solid.
+
+### [02:05] Final Pitch Structure, Minimal Light UI & Scope Lock (by aanjneya)
+- **Context**: Voice & chat alignment for Pitch #2 out of 35 teams (2:40 runtime inside 3:00 slot, minimal slides, pre-recorded 30s demo video).
+- **Decisions**:
+  1. **Pitch & Narrative**: Open on **Black Screen (0:00–0:25)** with the 3-siblings / 1-banana story (human dignity) → **Scale** (`UNDER 5 / MORE THAN AIDS + MALARIA + TB`) → **Pain** → **Solution (A+B: Predict 4 Weeks Early + Swap Expiring Surplus)** → **How We Do It (FastAPI + SciPy + Open-Meteo + Brent + WFP)** → **30s Video Demo** → **Close (`€1 → €1.48 OF FOOD`)**.
+  2. **Scope Boundaries**: Keep `regulation-tl` (grant clause citation checks) and `titans-procurement-intel` (agentic chaser pattern) strictly as conceptual/Phase-2 pitch points—do **not** import external pipelines. Keep Medicine, Hygiene, and Blood Banks as the scalability pitch line.
+  3. **Frontend Hero & UX**: Switched default hero corridor to **North India (`south_asia_up_bihar`)** with **World** and **Kenya** 1-click toggles; clean **light-mode UI** with standard OpenStreetMap tiles, 4-week time-lapse playback (`Today` → `Week +4`), animated NGO shipping arcs, and collapsible advanced sliders.
+- **Trade-offs**: Pre-recording the 30s demo eliminates venue Wi-Fi/UI risk while leaving 20s buffer for slow emotional delivery.
