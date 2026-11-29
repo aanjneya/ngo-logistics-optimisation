@@ -14,7 +14,6 @@
 - [x] `@slava` Command Center UI redesign (frontend/)
 - [x] Write `.brain/DEMO_SCRIPT.md` (Part C)
 - [x] `@slava` Consistent Earmarked/Flexible plan views (API_CONTRACT.ts, backend/, frontend/)
-- [x] `@slava` NGO-first workspace and partner directory (frontend/)
 - [ ] Ship Walking Skeleton to live cloud URL (Hour 1.5 target)
 
 ## Next
